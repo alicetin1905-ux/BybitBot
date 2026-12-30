@@ -31,6 +31,18 @@ run(async ({ url, password, check, browser, page, login, tab, seen, api, until, 
   check('risk state', (await p.locator('section[aria-label="Risk monitor"]').innerText()).toUpperCase().includes(st.risk.state), st.risk.state)
   await shot('command')
 
+  const box = await p.locator('section[aria-label="AI core"] canvas').first().boundingBox(), card = p.locator('aside[aria-label$=" details"]')
+  let hit = false
+  for (let i = 0; i < 60 && !hit; i++) { const a = i * 2.4, r = 55 + i * 2; await p.mouse.click(box.x + box.width / 2 + Math.cos(a) * r, box.y + box.height * 0.46 + Math.sin(a) * r); hit = await card.waitFor({ timeout: 120 }).then(() => true, () => false) }
+  if (hit) {
+    const sym = (await card.getAttribute('aria-label')).split(' ')[0]; await p.waitForTimeout(700)
+    check('a click on the globe selects a market, and chart and AI follow', (await p.locator(`[aria-label^="${sym}USDT candlestick"]`).count()) === 1 && (await p.locator('section[aria-label="AI intelligence"] h3').allInnerTexts()).some((t) => t.includes(sym)), sym)
+    await shot('selected'); await p.click('[aria-label="Clear selection"]')
+  } else check('a click on the globe selects a market', false)
+  for (const x of ['Factors', 'Portfolio', 'Globe']) { await p.click(`[aria-label="3D view"] button:text-is("${x}")`); await p.waitForTimeout(700) }
+  for (const x of ['Top', 'Longs', 'Shorts', 'Positions', 'Risk', 'All']) await p.click(`[aria-label=Highlight] button:text-is("${x}")`)
+  check('3D views and filters work', await p.locator('section[aria-label="AI core"] canvas').first().isVisible())
+
   const chart = p.locator('[aria-label*="candlestick chart"] canvas')
   check('chart follows the backend', await until(() => chart.count()))
   for (const s of ['VWAP', 'RSI', 'MACD', 'ATR']) await p.click(`[aria-label=Studies] button:text-is("${s}")`)

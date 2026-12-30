@@ -93,7 +93,7 @@ export function Dock({ actions, operator }: { actions: ReturnType<typeof useActi
       {Object.values(ACTIONS).map((a) => {
         const why = blocked(a.key, s, conn === 'live', open), Icon = a.icon, main = a.key === next
         return (
-          <span key={a.key} data-tip={why ?? undefined} className={a.key === lead ? 'order-first lg:order-none' : all ? '' : 'max-lg:hidden'}>
+          <span key={a.key} data-tip={why ?? undefined} className={a.key === lead ? 'order-first lg:order-none' : all ? (a.key === 'emergency' ? 'max-lg:col-span-2' : '') : 'max-lg:hidden'}>
             <button disabled={!!why || !!actions.busy} onClick={() => actions.run(a.key)} className={`head flex h-11 w-full items-center justify-center gap-2 rounded-md border px-2 text-[13px] leading-tight transition-colors disabled:opacity-40 ${
               a.key === 'emergency' ? 'border-crit bg-crit text-white hover:brightness-110' : main ? 'border-up bg-up text-bg hover:brightness-110' : a.danger ? 'border-down/60 text-down enabled:hover:bg-down/15' : 'border-edge text-ink enabled:hover:bg-raised'}`}>
               <Icon size={17} aria-hidden className="shrink-0" />{actions.busy === a.key ? 'Working…' : a.label}

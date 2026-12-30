@@ -45,7 +45,7 @@ Open positions keep their stop and targets at the exchange while the backend res
 Run only one backend per Bybit account.
 
 ## AI
-Set `ANTHROPIC_API_KEY`. Each candidate costs six calls (five analysts, one decision), each closed trade one more, capped
+Set `ANTHROPIC_API_KEY`. Each candidate costs seven calls (six analysts, one decision), each closed trade one more, capped
 by `AI_MAX_CALLS_PER_HOUR`. The default model needs an organisation with 30-day data retention.
 
 ## Studies

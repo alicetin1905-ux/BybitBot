@@ -439,6 +439,85 @@
     }
    }
   },
+  "/account/history": {
+   "get": {
+    "summary": "Account History",
+    "description": "Recorded account values, one point every five minutes, thinned to at most 200.",
+    "operationId": "account_history_account_history_get",
+    "parameters": [
+     {
+      "name": "hours",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 9600,
+       "minimum": 1,
+       "default": 24,
+       "title": "Hours"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/positions/{symbol}/history": {
+   "get": {
+    "summary": "Position History",
+    "description": "Orders, fills and entry decision of the open position.",
+    "operationId": "position_history_positions__symbol__history_get",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Symbol"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/orders": {
    "get": {
     "summary": "Orders",
@@ -585,6 +664,7 @@
   "/performance": {
    "get": {
     "summary": "Performance",
+    "description": "Closed trades and recorded equity of the last `days` days; 0 means everything.",
     "operationId": "performance_performance_get",
     "parameters": [
      {
@@ -594,7 +674,7 @@
       "schema": {
        "type": "integer",
        "maximum": 400,
-       "minimum": 1,
+       "minimum": 0,
        "default": 90,
        "title": "Days"
       }
@@ -794,6 +874,23 @@
        "minimum": 50,
        "default": 500,
        "title": "Limit"
+      }
+     },
+     {
+      "name": "end",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 0
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "End"
       }
      }
     ],

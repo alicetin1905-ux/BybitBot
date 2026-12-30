@@ -9,9 +9,9 @@
 | 5 | AI analysts, decision, review | COMPLETE | `test_ai`, stub in the live stack |
 | 6 | Risk engine, execution, position management | COMPLETE | `test_risk`, `test_execution` |
 | 7 | Backtest, walk-forward, paper | COMPLETE | `test_backtest`, TEST_REPORT |
-| 8 | 2D dashboard and controls | COMPLETE | `frontend/e2e/check.cjs` |
-| 9 | 3D command center | COMPLETE | `frontend/e2e/check.cjs` |
-| 10 | Integration and failure recovery | COMPLETE | `test_system`, `frontend/e2e/states.cjs` |
+| 8 | 2D dashboard and controls | COMPLETE | `frontend/e2e/panels.cjs`, `commands.cjs` |
+| 9 | 3D command center | COMPLETE | `frontend/e2e/panels.cjs` |
+| 10 | Integration and failure recovery | COMPLETE | `test_system`, `frontend/e2e/faults.cjs` |
 | 11 | Docker, backup, documentation | COMPLETE | images built, restore drilled |
 | 12 | Verify on real Bybit Demo | BLOCKED | Country block and no credentials here. Owner: `preflight`, `demo-smoke` |
 | 13 | Verify with a real AI model | BLOCKED | No API key here. Owner: set `ANTHROPIC_API_KEY` |
@@ -23,13 +23,13 @@
 | Phase | State |
 |---|---|
 | 1 Audit and integration document | done, `docs/DASHBOARD_INTEGRATION.md` |
-| 2 Design system | open |
-| 3 Backend gaps | in progress |
-| 4 Panels | open |
-| 5 AI core globe | open |
-| 6 Charts | open |
-| 7 Controls | open |
-| 8 Socket client | open |
-| 9 Polish | open |
-| 10 Tests | open |
-| 11 Validation | open |
+| 2 Design system | done, `src/index.css`, `components/ui.tsx` |
+| 3 Backend gaps | done, `backend/tests/test_dashboard.py` |
+| 4 Panels | done, `e2e/panels.cjs` |
+| 5 AI core globe | done, `src/three` |
+| 6 Charts | done, `components/Chart.tsx` |
+| 7 Controls | done, `e2e/commands.cjs` |
+| 8 Socket client | done, `src/lib/socket.test.ts`, `e2e/faults.cjs` |
+| 9 Polish | done, checked at 390 to 2560 px |
+| 10 Tests | done, `docs/TEST_REPORT.md` |
+| 11 Validation | done on the simulator. **Open: real Bybit Demo, a real AI model, a real graphics card** |

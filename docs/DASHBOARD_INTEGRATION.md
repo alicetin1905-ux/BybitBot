@@ -64,7 +64,7 @@ Ground rule: the browser shows what the backend reports. It computes no signal, 
 4. treats 5 s without a message as stale (the backend sends `status` every second), and reconnects after 15 s;
 5. reconnects with growing delay (1 s to 15 s, with jitter). `hello` then replaces the state completely.
 
-While the connection is down or stale the values are dimmed, labelled "not current", and controls are disabled. The engine does not depend on any dashboard.
+While the connection is down or stale the values are dimmed, labelled "not current", and controls are disabled, except the emergency stop. The engine does not depend on any dashboard.
 
 ## 5. Globe layout
 

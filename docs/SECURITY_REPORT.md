@@ -17,7 +17,10 @@
 ## Checks run
 - `pip-audit` and `npm audit`: no known vulnerabilities.
 - Ruff security rules: clean. Git history searched for common key formats: none.
-- Browser test: no calls to other hosts, no secrets in storage.
+- Browser tests: no calls to other hosts, no secrets in storage, viewer commands refused by the server, writes without the
+  custom header refused, no violation of the content security policy.
+- Every login and every refused command is an event in the activity feed and the database, without the typed name or password.
+- The dashboard signs nothing and holds no exchange key; the built files were searched for key names.
 
 This was a self-review, not an external penetration test.
 

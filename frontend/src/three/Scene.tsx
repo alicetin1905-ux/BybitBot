@@ -55,7 +55,7 @@ function View({ onLost }: { onLost: () => void }) {
       >
         {quality === 'auto' && <PerformanceMonitor bounds={() => [28, 55]} flipflops={3} onIncline={() => setAuto((a) => Math.min(2, a + 1) as Level)} onDecline={() => setAuto((a) => Math.max(0, a - 1) as Level)} onFallback={() => setAuto(0)} />}
         {q.fps > 0 && <Ticker fps={q.fps} />}
-        <Surroundings particles={q.particles} rich={level > 0} />
+        <Surroundings particles={q.particles} rich={level > 0} bloom={q.bloom} />
         {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} detail={q.detail} names={q.names} /><Links /><Execution /></>}
         {view === 'factors' && <Axes />}
         <CameraControls ref={cam} makeDefault minDistance={16} maxDistance={110} />
@@ -160,7 +160,7 @@ function Focus({ cam, view }: { cam: React.RefObject<CameraControls | null>; vie
   return null
 }
 
-function Surroundings({ particles, rich }: { particles: number; rich: boolean }) {
+function Surroundings({ particles, rich, bloom }: { particles: number; rich: boolean; bloom: boolean }) {
   const btc = useStore((s) => s.status?.btc), { gl, scene } = useThree(), still = useMemo(calm, [])
   const tint = regimeTint(btc ?? {}), light = useRef<THREE.HemisphereLight>(null), c = useMemo(() => new THREE.Color(tint), [tint])
   const uni = useMemo(() => ({ t: { value: 0 } }), [])
@@ -178,6 +178,7 @@ function Surroundings({ particles, rich }: { particles: number; rich: boolean })
     scene.environment = e; scene.environmentIntensity = 0.35
     return () => { scene.environment = null; e.dispose(); g.dispose(); room.dispose() }
   }, [rich])
+  useEffect(() => { scene.backgroundIntensity = bloom ? 2.4 : 1 }, [bloom]) // the bloom pass tone-maps the background too
   const geo = useMemo(() => {
     const a = new Float32Array(particles * 3), v = new THREE.Vector3()
     for (let i = 0; i < particles; i++) { v.randomDirection().multiplyScalar(17 + Math.random() * 45); a.set([v.x, v.y, v.z], i * 3) }
@@ -203,7 +204,7 @@ function Surroundings({ particles, rich }: { particles: number; rich: boolean })
 function Bloom() {
   const { gl, scene, camera, size } = useThree()
   const fx = useMemo(() => {
-    const c = new EffectComposer(gl)
+    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
     c.addPass(new RenderPass(scene, camera)); c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.62)); c.addPass(new OutputPass())
     return c
   }, [gl, scene, camera])

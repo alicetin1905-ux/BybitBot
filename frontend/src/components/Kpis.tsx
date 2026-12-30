@@ -18,6 +18,8 @@ const whole = (v: number | null | undefined) => (v == null ? '–' : String(Math
 const p1 = (v: number | null | undefined) => pct(v, 1)
 const s2 = (v: number | null | undefined) => signed(v), u2 = (v: number | null | undefined) => usd(v), n2 = (v: number | null | undefined) => num(v)
 
+/** Colour of an amount in USDT. Less than a cent is neither a profit nor a loss. */
+const money = (x: number | null | undefined) => tone(x == null ? x : Math.round(x * 100))
 export const usePerf = () => { const days = useStore((s) => s.days); return usePoll<Perf>(`/performance?days=${days}`, 20000) }
 
 export function Kpis() {
@@ -35,9 +37,9 @@ export function Kpis() {
       { k: 'Account balance', v: a.balance, f: u2, tip: 'Bot capital in USDT: starting balance plus the results of closed trades.', hist: h.map((x) => x.balance), note: older ? change(a.balance, first?.balance) : base },
       { k: 'Equity', v: a.equity, f: u2, tip: 'Balance plus open positions at the current mark price. Limits are measured against this value.', hist: h.map((x) => x.equity), note: older ? change(a.equity, first?.equity) : base },
       { k: 'Available', v: a.available, f: u2, tip: 'Equity that is not used as margin.', hist: h.map((x) => x.available), note: a.used_margin != null ? `${usd(a.used_margin)} margin` : undefined },
-      { k: 'Realized today', v: d?.daily_realised, f: s2, c: tone(d?.daily_realised), tip: 'Net result of trades closed since 00:00 UTC, after fees and funding.', note: d ? `${signed(d.weekly_realised)} this week` : undefined, noteC: tone(d?.weekly_realised) },
-      { k: 'Unrealized today', v: a.daily_pnl != null && d ? a.daily_pnl - d.daily_realised : null, f: s2, c: tone(d?.daily_open), tip: 'Change since 00:00 UTC from positions that are still open, including targets already taken from them.', hist: h.map((x) => x.unrealised), note: a.unrealised != null ? `${signed(a.unrealised)} unrealized now` : undefined, noteC: tone(a.unrealised) },
-      { k: 'Total PnL', v: a.total_pnl, f: s2, c: tone(a.total_pnl), tip: 'Equity minus the starting balance.', hist: h.map((x) => x.equity - start), note: a.total_pnl != null && start ? spct(a.total_pnl / start) : undefined, noteC: tone(a.total_pnl) },
+      { k: 'Realized today', v: d?.daily_realised, f: s2, c: money(d?.daily_realised), tip: 'Net result of trades closed since 00:00 UTC, after fees and funding.', note: d ? `${signed(d.weekly_realised)} this week` : undefined, noteC: money(d?.weekly_realised) },
+      { k: 'Unrealized today', v: a.daily_pnl != null && d ? a.daily_pnl - d.daily_realised : null, f: s2, c: money(d?.daily_open), tip: 'Change since 00:00 UTC from positions that are still open, including targets already taken from them.', hist: h.map((x) => x.unrealised), note: a.unrealised != null ? `${signed(a.unrealised)} unrealized now` : undefined, noteC: money(a.unrealised) },
+      { k: 'Total PnL', v: a.total_pnl, f: s2, c: money(a.total_pnl), tip: 'Equity minus the starting balance.', hist: h.map((x) => x.equity - start), note: a.total_pnl != null && start ? spct(a.total_pnl / start) : undefined, noteC: money(a.total_pnl) },
       { k: `Win rate, ${ps}`, v: m?.win_rate, f: p1, tip: 'Share of closed trades with a positive net result in the selected period.', note: vs('win_rate', (x) => pct(x, 1)) },
       { k: `Profit factor, ${ps}`, v: m?.profit_factor, f: n2, tip: 'Sum of net profits divided by sum of net losses. Above 1 is profitable. Empty until there is at least one loss.', note: vs('profit_factor', (x) => num(x)) },
       { k: `Max drawdown, ${ps}`, v: m?.max_drawdown, f: (x) => pct(x), tip: 'Largest fall of recorded equity from its peak in the selected period.', note: d ? `${pct(d.drawdown)} now` : undefined },

@@ -1,7 +1,7 @@
-# AI Trading Command Center (Bybit Demo)
+# BTC IMPULSE: AI Trading Command Center (Bybit Demo)
 
 Scans every eligible Bybit USDT perpetual, ranks setups, asks a panel of AI analysts, applies an independent risk
-engine and trades autonomously on **Bybit Demo Trading**. A 2D and 3D dashboard shows and controls it.
+engine and trades autonomously on **Bybit Demo Trading**. A dashboard with a 3D market globe shows and controls it.
 
 > **There is no live-trading mode.** The code only accepts Bybit's demo host for orders.
 >

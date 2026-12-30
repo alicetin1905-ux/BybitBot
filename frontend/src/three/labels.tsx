@@ -19,15 +19,19 @@ const v = new THREE.Vector3()
 export function Projector() {
   const size = useThree((s) => s.size)
   useFrame(({ camera }) => {
-    for (const [id, it] of Object.entries(useLabels.getState().items)) {
+    const placed: [number, number, number, number][] = []
+    // Newest first: positions and setups are added after the plain names, so a name gives way when two labels overlap.
+    for (const [id, it] of Object.entries(useLabels.getState().items).reverse().sort((a, b) => Number(b[1].top) - Number(a[1].top))) {
       const el = els.get(id), p = it.at()
       if (!el) continue
       if (!p) { el.style.visibility = 'hidden'; continue }
       if (it.front && p.dot(camera.position) < p.length() * 13) { el.style.visibility = 'hidden'; continue }
       v.copy(p); v.y += it.lift; v.project(camera)
-      const hide = v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05
+      const x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height, w = el.offsetWidth / 2, h = el.offsetHeight
+      const hide = v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05 || (!it.top && placed.some((r) => x - w < r[1] && x + w > r[0] && y - h < r[3] && y > r[2]))
+      if (!hide) placed.push([x - w, x + w, y - h, y])
       el.style.visibility = hide ? 'hidden' : 'visible'
-      if (!hide) el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
+      if (!hide) el.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`
     }
   })
   return null
