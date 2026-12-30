@@ -5,7 +5,8 @@ import asyncio
 import json
 import logging
 import time
-from collections import deque
+import uuid
+from collections import Counter, deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -51,12 +52,15 @@ from app.quant.correlation import Correlation, rank01
 from app.quant.features import HTF, REGIMES, Frame, history_needed
 from app.quant.scoring import Context, score
 from app.quant.strategies import LIBRARY, VERSION, Signal, scan
-from app.risk.engine import Candidate, Costs, economics, evaluate, exposure
+from app.risk.engine import Candidate, Costs, economics, evaluate, exposure, risk_state
 from app.risk.kill import KillSwitches
 
 log = logging.getLogger("engine")
+# Everything except the scan progress, which would flood the table.
 PERSIST_EVENTS = {"order_submitted", "order_filled", "order_rejected", "order_unknown", "position_closed", "entry_failed",
-                  "target_hit", "stop_moved", "system", "control", "universe", "kill", "opportunity", "scan"}
+                  "target_hit", "stop_moved", "system", "control", "universe", "kill", "opportunity", "scan",
+                  "ai_decision", "risk_check", "order_confirmed", "trading_halted", "trading_unblocked", "stream_reconnected",
+                  "security"}
 ALERT = {"position_closed", "order_filled", "kill", "risk"}
 
 
@@ -137,24 +141,36 @@ class Engine:
         self._bg: set[asyncio.Task] = set()
         self._paper_dirty: dict | None = None
         self._push_n = 0
+        self.boot = uuid.uuid4().hex[:8]  # changes with every process, so that clients notice a restart
+        self.seq = 0
+        self._event_n = 0
+        self._reconnects = 0
+        self.sync_ts = 0.0
         self.hold_until = 0.0
         self.retry: dict[tuple[str, str], tuple[int, float]] = {}  # failed repairs: (attempts, not before)
 
     # ---- events ------------------------------------------------------------------------------------
     async def emit(self, kind: str, message: str, data: dict | None = None, level: str = "info") -> None:
-        ev = {"ts": time.time(), "kind": kind, "level": level, "message": message, "data": data or {}}
+        self._event_n += 1
+        ev = {"id": f"{self.boot}-{self._event_n}", "ts": time.time(), "kind": kind, "level": level, "message": message, "data": data or {}}
         self.events.append(ev)
         self.publish({"type": "event", "event": ev})
         log.log(logging.WARNING if level in ("warning", "error") else logging.INFO, "%s: %s", kind, message)
         if kind in PERSIST_EVENTS:
             try:
-                await self.db.add(SystemEvent(kind=kind, level=level, message=message[:2000], data=data or {}))
+                await self.db.add(SystemEvent(kind=kind, level=level, message=message[:2000],
+                                              data={**(data or {}), "event_id": ev["id"]}))
             except Exception:
                 log.exception("event could not be stored")
         if kind in ALERT:
             self._spawn(self._alert(f"[{self.s.environment}] {message}"))
 
+    def envelope(self, msg: dict) -> dict:
+        return {**msg, "seq": self.seq, "ts": time.time(), "boot": self.boot}
+
     def publish(self, msg: dict) -> None:
+        self.seq += 1
+        msg = self.envelope(msg)
         for q in list(self.subscribers):
             if q.full():  # a slow dashboard must never hold the engine back
                 self.subscribers.discard(q)  # its socket notices and closes, the client then reconnects
@@ -181,6 +197,10 @@ class Engine:
         await self.db.add(RiskEvent(kind=kind, severity="critical" if active else "info", message=message, data={"active": active}))
         await self.emit("kill", f"{'TRIPPED' if active else 'cleared'}: {kind} - {message}", {"switch": kind, "active": active},
                         "warning" if active else "info")
+        if active and len(self.kill.active) == 1:
+            await self.emit("trading_halted", f"new entries are blocked: {message}", {"switch": kind}, "warning")
+        elif not active and not self.kill.blocked:
+            await self.emit("trading_unblocked", "no kill switch is active", {"mode": self.mode})
 
     def set_phase(self, phase: str, symbol: str = "", hold_s: float = 0) -> None:
         """`hold_s` keeps a short-lived state readable: only another activity may replace it earlier."""
@@ -435,7 +455,11 @@ class Engine:
                 log.warning("repair %s %s: %s", sym, tf, e)
 
     async def on_reconnect(self) -> None:
-        pass  # gaps are detected per symbol by on_minute and repaired from REST
+        """Runs after every connect. Gaps are detected per symbol by on_minute and repaired from REST."""
+        n = sum(x["reconnects"] for x in self.public.status()) if self.public else 0
+        if n > self._reconnects:
+            await self.emit("stream_reconnected", "market data stream reconnected", {"reconnects": n})
+        self._reconnects = n
 
     def on_public(self, msg: dict) -> None:
         kind, _, rest = msg["topic"].partition(".")
@@ -492,6 +516,8 @@ class Engine:
         self.progress = {"running": True, "total": len(syms), "analysed": 0, "rejected": 0, "setups": 0, "started": t0,
                          "finished": None, "duration_s": None}
         self.set_phase("SCANNING")
+        await self.emit("scan_started", f"scan of {len(syms)} markets started", {"total": len(syms)})
+        quarter = max(1, len(syms) // 4)
         frames: dict[str, Frame] = {}
         found: list[tuple[str, Signal]] = []
         for k, sym in enumerate(syms):
@@ -509,7 +535,12 @@ class Engine:
             self.progress["analysed"] = k + 1
             self.progress["setups"] = len(found)
             if k % 10 == 9 or k == len(syms) - 1:
-                self.publish({"type": "progress", "progress": self.progress, "symbols": syms[max(0, k - 9):k + 1]})
+                done = syms[k // 10 * 10:k + 1]
+                self.publish({"type": "progress", "progress": dict(self.progress), "symbols": done,
+                              "results": {x: self.analysis[x]["status"] for x in done}})
+            if (k + 1) % quarter == 0 and k + 1 < len(syms):
+                await self.emit("scan_analysed", f"{k + 1} of {len(syms)} markets analysed, {len(found)} setups",
+                                {"analysed": k + 1, "total": len(syms), "last": sym})
         if "BTCUSDT" in frames:
             f = frames["BTCUSDT"]
             self.btc = {"trend": int(f.trend[-1]), "regime": REGIMES[int(f.regime[-1])], "atr_pct": float(f.atr_pct[-1]),
@@ -519,7 +550,7 @@ class Engine:
         await self._cross_section(frames)
         self.setups = await self._rank(found, frames)
         self.progress |= {"running": False, "finished": time.time(), "duration_s": round(time.time() - t0, 1)}
-        self.publish({"type": "progress", "progress": self.progress, "symbols": []})
+        self.publish({"type": "progress", "progress": dict(self.progress), "symbols": [], "results": {}})
         self.publish({"type": "setups", "setups": [x.as_dict() for x in self.setups]})
         await self.emit("scan", f"scanned {len(syms)} markets in {self.progress['duration_s']}s: {len(self.setups)} setups, "
                                 f"{self.progress['rejected']} without usable data", {"setups": len(self.setups)})
@@ -658,12 +689,19 @@ class Engine:
         pre = evaluate(self.candidate(sym, g), self.acct.portfolio(), self.s.risk, self.s.exits, self.costs(sym), self.corr.get)
         if not pre.approved:
             x.decision = pre.as_dict()
+            await self._risk_check(x, pre, "before analysis")
             return await self._finish(x, "risk rejected", "; ".join(pre.reasons))
         self.set_phase("ANALYZING", sym)
         self._set(x, "analyzing")
+        if self.ai.provider:
+            await self.emit("ai_started", f"{sym}: analysis started", {"symbol": sym, "proposed": g.side, "score": x.score})
         book = self.books[sym].metrics() if sym in self.books else None
         v = x.verdict = await self.ai.analyse(g.side, self.payload(x, pre, book), lambda: self.publish({"type": "ai", "ai": self.ai.status()}))
         await self._store_verdict(x, v)
+        if v.status != "disabled":
+            await self.emit("ai_decision", f"{sym}: {v.decision}, confidence {v.confidence:.0%}" if v.usable else f"{sym}: analysis {v.status}",
+                            {"symbol": sym, "decision": v.decision, "confidence": v.confidence, "status": v.status, "proposed": g.side},
+                            "info" if v.usable else "warning")
         order = g.order
         if v.usable:
             if v.decision != g.side:
@@ -689,6 +727,7 @@ class Engine:
             c.entry = t.ask if g.side == "LONG" else t.bid
         d = evaluate(c, self.acct.portfolio(), self.s.risk, self.s.exits, self.costs(sym), self.corr.get)
         x.decision = d.as_dict()
+        await self._risk_check(x, d, "before the order")
         if not d.approved:
             return await self._finish(x, "risk rejected", "; ".join(d.reasons))
         if sym in self.books and not self._is_limit(g):
@@ -708,6 +747,12 @@ class Engine:
         await self._finish(x, "ordered" if ok else "order failed", detail)
         await self.acct.update()
         return None
+
+    async def _risk_check(self, x: Setup, d, stage: str) -> None:
+        msg = f"passed, risk {d.risk:.2f} USDT" if d.approved else "failed: " + "; ".join(d.reasons)
+        await self.emit("risk_check", f"{x.symbol} {x.signal.side} {msg}", {
+            "symbol": x.symbol, "side": x.signal.side, "passed": d.approved, "stage": stage, "reasons": d.reasons, "risk": d.risk},
+            "info" if d.approved else "warning")
 
     def execution_problem(self, x: Setup) -> str | None:
         t, g = self.tickers.get(x.symbol), x.signal
@@ -729,6 +774,8 @@ class Engine:
         t, p, g = self.tickers.get(x.symbol), self.acct.portfolio(), x.signal
         h = self.oi_hist.get(x.symbol)
         oi = (h[-1][1] / h[0][1] - 1) * 100 if h and len(h) > 1 and h[0][1] else None
+        cl = self.clusters.get(x.symbol)
+        group = None if cl is None or cl < 0 else sum(v == cl for v in self.clusters.values())
         liq = [q for q in self.liqs if q["symbol"] == x.symbol and time.time() - q["ts"] < 900]
         return {"symbol": x.symbol, "side": g.side, "strategy": g.strategy, "strategy_description": LIBRARY[g.strategy].description,
                 "signal_reasons": g.reasons, "timeframe": self.s.base_tf, "entry": g.entry, "stop": g.stop, "targets": d.targets,
@@ -741,6 +788,8 @@ class Engine:
                 "liquidations_15m": {"count": len(liq), "long_usdt": round(sum(q["qty"] * q["price"] for q in liq if q["side"] == "LONG")),
                                      "short_usdt": round(sum(q["qty"] * q["price"] for q in liq if q["side"] == "SHORT"))} if x.symbol in self.books else None,
                 "btc": self.btc or None,
+                "correlation": {"to_btc": self.corr.get(x.symbol, "BTCUSDT"), "group_size": group,
+                                "group_risk_pct": round(d.group_risk / p.equity * 100, 2), "group_risk_limit_pct": self.s.risk.max_group_risk * 100},
                 "portfolio": {"open_positions": [{"symbol": o.symbol, "side": o.side, "correlation": self.corr.get(o.symbol, x.symbol)}
                                                  for o in p.positions], "open_risk_pct": round(p.open_risk / p.equity * 100, 2),
                               "daily_loss_pct": round(p.daily_loss * 100, 2), "drawdown_pct": round(p.drawdown * 100, 2)}}
@@ -759,6 +808,7 @@ class Engine:
         if not self.can_trade:
             return
         await self.m.sync()
+        self.sync_ts = time.time()
         await self._save_paper()
         await self.acct.update()
         self.publish({"type": "positions", "positions": self.positions_view(), "account": self.account_view()})
@@ -795,7 +845,8 @@ class Engine:
 
     async def persist_job(self) -> None:
         if self.can_trade and self.acct.wallet:
-            await self.db.add(PerformanceMetric(mode=self.broker.name, equity=self.acct.equity, data=self.account_view()))
+            await self.db.add(PerformanceMetric(mode=self.broker.name, equity=self.acct.equity, data=self.account_view() | {"gross_x": exposure(self.acct.portfolio())["gross_x"],
+                                                                 "open_risk": self.acct.portfolio().open_risk}))
 
     async def retention_job(self) -> None:
         await self.db.apply_retention()
@@ -938,13 +989,19 @@ class Engine:
                 "structure", "rsi", "adx", "volume_ratio")
         return {"symbol": sym, "price": t.last, "change": t.change_24h, "turnover": t.turnover_24h,
                 "spread": round(t.spread_bps, 2) if np.isfinite(t.spread_bps) else None, "funding": t.funding, "eligible": elig,
+                "oi": t.oi_value or t.oi * t.last or None,  # 0 means that the exchange sent nothing
                 "status": status, "reason": a.get("reason") or (self.universe.rejected.get(sym) or [None])[0],
                 "ai": next((x.verdict.decision for x in self.setups if x.symbol == sym and x.verdict and x.verdict.usable), None),
                 **{k: a.get(k) for k in keys}}
 
     def lists(self) -> dict:
         st = [x.status for x in self.setups]
-        return {"discovered": len(self.universe.specs), "eligible": len(self.universe.eligible),
+        good = [x for x in self.setups if x.score >= self.s.min_score and x.detail != "a better setup exists in this market"]
+        why = Counter(r[0] for r in self.universe.rejected.values() if r)
+        why.update(str(a.get("reason")) for x in self.universe.eligible if (a := self.analysis.get(x, {})).get("status") == "no data")
+        return {"long": sum(x.signal.side == "LONG" for x in good), "short": sum(x.signal.side == "SHORT" for x in good),
+                "top": [x.symbol for x in good[:3]], "reject_reasons": dict(why.most_common(6)),
+                "discovered": len(self.universe.specs), "eligible": len(self.universe.eligible),
                 "high_liquidity": sum(1 for x in self.universe.eligible if self.tickers[x].turnover_24h >= 1e8),
                 "rejected": len(self.universe.rejected), "setups": len(self.setups),
                 "ranked": sum(1 for x in self.setups if x.score >= self.s.min_score), "analysing": st.count("analyzing"),
@@ -966,8 +1023,46 @@ class Engine:
                         "risk": max(0, (p.entry - p.stop) * (1 if p.side == "LONG" else -1) * p.qty) if p and p.stop else None,
                         "strategy": r.strategy if r else None, "regime": r.regime if r else None, "score": r.score if r else None,
                         "opened_at": r.opened_at.isoformat() if r else None, "closing": bool(r and r.plan.get("closing")),
-                        "btc_corr": self.corr.get(sym, "BTCUSDT")})
+                        "btc_corr": self.corr.get(sym, "BTCUSDT"), "management": self._management(r, p)})
         return sorted(out, key=lambda x: x["symbol"])
+
+    def _management(self, r: PositionRow | None, p) -> str:
+        """What the fixed exit rules do next. Managing a position is rule-based; the AI only judges entries."""
+        if r is None:
+            return "Not opened by this engine. It is not managed here."
+        if r.state != "OPEN" or p is None:
+            return "Waiting for the entry to fill"
+        if r.plan.get("closing"):
+            return "Closing at market"
+        n, x = r.plan["tp_done"], self.s.exits
+        if n == 0:
+            return "Holding. At target 1 the stop moves to break-even" if x.breakeven_after_tp1 else "Holding with the initial stop"
+        if n == 1:
+            return f"Stop at break-even. At target 2 it locks {x.lock_r_after_tp2:g}R" if x.breakeven_after_tp1 else "Holding for target 2"
+        return f"Trailing the stop {x.trail_atr_after_tp2:g} ATR behind the price"
+
+    def execution_view(self) -> dict:
+        if not self.ready or not self.m:
+            return {"state": "failed" if self.startup_error else "starting", "detail": self.startup_error or "engine is starting", "pending": 0}
+        pending = sum(r.state == "PENDING_ENTRY" for r in self.m.rows.values())
+        bad = sorted({"order_failures", "reconciliation", "slippage"} & set(self.kill.active))
+        age = time.time() - self.sync_ts if self.sync_ts else None
+        if not self.can_trade:
+            state, why = "failed", "the demo account is not verified"
+        elif not self.m.reconciled:
+            state, why = "degraded", "local state is not reconciled with the exchange"
+        elif bad or "manage" in self.task_errors:
+            state, why = "degraded", ", ".join(bad) or self.task_errors["manage"]["error"]
+        elif age is not None and age > 30:
+            state, why = "degraded", f"last reconciliation {age:.0f}s ago"
+        else:
+            state, why = "operational", "reconciled with the exchange"
+        return {"state": state, "detail": why, "pending": pending, "sync_age_s": round(age, 1) if age is not None else None}
+
+    def risk_state(self) -> dict:
+        if not self.acct:
+            return {"state": "UNKNOWN", "usage": 0, "reasons": ["no account data"], "parts": {}}
+        return risk_state(self.acct.portfolio(), self.s.risk, sorted(self.kill.active), sorted(self.m.foreign), self.corr.get)
 
     def account_view(self) -> dict:
         if not self.acct:
@@ -976,14 +1071,14 @@ class Engine:
         return {"balance": self.s.risk.starting_balance + self.acct.realised, "equity": p.equity, "available": p.available,
                 "used_margin": sum(x.margin for x in p.positions), "unrealised": self.acct.unrealised, "realised": self.acct.realised,
                 "daily_pnl": p.equity - p.day_start, "day_start": p.day_start, "peak": p.peak,
-                "account_equity": w.equity if w else None, "starting_balance": self.s.risk.starting_balance}
+                "account_equity": w.equity if w else None, "total_pnl": p.equity - self.s.risk.starting_balance, "starting_balance": self.s.risk.starting_balance}
 
     def risk_view(self) -> dict:
         rc = self.s.risk
         base = {"limits": rc.model_dump(), "kill_switches": self.kill.status(), "entries_enabled": bool(self.m) and self.entries_enabled,
                 "block_reason": self.entry_block_reason() if self.m else "engine not ready", "reconciled": bool(self.m and self.m.reconciled),
                 "foreign_positions": sorted(self.m.foreign) if self.m else []}
-        return base | {"exposure": exposure(self.acct.portfolio()) if self.acct else None}
+        return base | {"state": self.risk_state(), "exposure": exposure(self.acct.portfolio()) if self.acct else None}
 
     def status(self) -> dict:
         now = time.time()
@@ -996,4 +1091,5 @@ class Engine:
                        "streams": self.public.status() if self.public else []},
                 "ai": self.ai.status(), "progress": self.progress, "lists": self.lists() if self.ready else {}, "btc": self.btc,
                 "kill": sorted(self.kill.active), "tasks": self.task_errors, "base_tf": self.s.base_tf, "account": self.account_view(),
-                "server_time": now}
+                "server_time": now, "execution": self.execution_view(), "risk": self.risk_state(),
+                "simulator": self.s.is_simulator}

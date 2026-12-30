@@ -85,12 +85,17 @@ def adx(h, lo, c, n: int = 14) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return wilder(dx, n, n), pdi, ndi
 
 
-def macd_hist(c, fast=12, slow=26, sig=9):
-    m = ema(c, fast) - ema(c, slow)
-    out = np.full(len(c), np.nan)
+def macd(c, fast=12, slow=26, sig=9) -> tuple[np.ndarray, np.ndarray]:
+    """(line, signal). Empty until there are enough bars for both."""
+    m, line, signal = ema(c, fast) - ema(c, slow), np.full(len(c), np.nan), np.full(len(c), np.nan)
     if len(c) > slow + sig:
-        out[slow - 1:] = m[slow - 1:] - ema(m[slow - 1:], sig)
-    return out
+        line[slow - 1:], signal[slow - 1:] = m[slow - 1:], ema(m[slow - 1:], sig)
+    return line, signal
+
+
+def macd_hist(c, fast=12, slow=26, sig=9):
+    line, signal = macd(c, fast, slow, sig)
+    return line - signal
 
 
 def session_vwap(t, h, lo, c, v) -> np.ndarray:

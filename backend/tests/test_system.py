@@ -127,7 +127,8 @@ class World:
         self.api = await Server(create_app(self.s, self.e), self.ap).__aenter__()
         self.c = httpx.AsyncClient(base_url=f"http://127.0.0.1:{self.ap}", timeout=60, headers=H)
         if wait:
-            await until(lambda: self.e.ready and self.e.progress["finished"], what=f"engine ready ({self.e.startup_error})")
+            await until(lambda: self.e.ready and self.e.progress["finished"], 60 if len(self.sim.markets) > 100 else 20,
+                        what=f"engine ready ({self.e.startup_error})")
 
     async def down(self):
         await self.c.aclose()
@@ -467,7 +468,7 @@ async def test_candles_are_ascending_with_matching_indicators(world):
             t, c = [x[0] for x in d["candles"]], [x[4] for x in d["candles"]]
             assert len(t) == 300 and {b - a for a, b in zip(t, t[1:], strict=False)} == {TF_MS[tf]}
             assert abs(t[-1] + TF_MS[tf] / 2 - time.time() * 1000) <= TF_MS[tf]  # ends with the forming candle
-            assert d["ema20"][0] is None and min(c[-60:]) <= d["ema20"][-1] <= max(c[-60:])
+            assert d["indicators"]["ema20"][0] is None and min(c[-60:]) <= d["indicators"]["ema20"][-1] <= max(c[-60:])
         assert (await w.c.get("/market/NOPEUSDT/candles")).status_code == 404
         assert (await w.c.get("/market/ETHUSDT/candles?tf=7")).status_code == 422
 

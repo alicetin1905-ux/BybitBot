@@ -1,4 +1,4 @@
-"""Five specialist analysts and a final decision agent.
+"""Six specialist analysts and a final decision agent.
 
 The AI can confirm, veto, delay, or refine a quantitative setup. It can never create a trade in the opposite
 direction, choose a size, or bypass the risk engine."""
@@ -27,11 +27,13 @@ ANALYSTS = {
                                        "interest and funding."),
     "regime": ("Market Regime Analyst", "trend conditions, volatility, instability, BTC context, and whether this "
                                         "strategy suits the regime."),
-    "risk": ("Risk Analyst", "stop distance versus volatility and structure, reward-to-risk after costs, correlation "
-                             "with open positions and portfolio risk.")}
+    "risk": ("Risk Analyst", "stop distance versus volatility and structure, reward-to-risk after costs, daily loss, "
+                             "drawdown and portfolio risk."),
+    "correlation": ("Correlation Analyst", "influence of BTC on this market, size of its correlation group, correlation with open "
+                                           "positions and the risk already concentrated in the same group.")}
 
 FINAL = """You are the Final Decision Agent of a cryptocurrency perpetual-futures desk that trades a demo account.
-You receive the measured setup and the reports of five specialists. Weigh the evidence behind each report instead of counting votes.
+You receive the measured setup and the reports of six specialists. Weigh the evidence behind each report instead of counting votes.
 - Return the proposed side only when the evidence supports entering now.
 - Return WAIT when the idea is sound but timing, extension or missing data argues against entering now.
 - Return NO_TRADE when the thesis is weak, the specialists conflict materially, or costs outweigh the setup. Passing is always acceptable.
@@ -141,7 +143,7 @@ class AiDesk:
         try:
             await asyncio.gather(*(analyst(n) for n in ANALYSTS))
             dumped = {k: reports[k].model_dump() for k in ANALYSTS if k in reports}
-            if len(reports) < 4 or "risk" not in reports:
+            if len(reports) < len(ANALYSTS) - 1 or "risk" not in reports:
                 raise errors[0] if errors else AIError("invalid_output")
             state["final"] = "running"
             on_progress()

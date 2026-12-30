@@ -187,6 +187,32 @@ def evaluate(c: Candidate, p: Portfolio, rc: RiskConfig, ex: ExitConfig, k: Cost
     return Decision(True, [], q, lev, notional / lev, notional, risk, rr, bps, max(liq, 0.0), grp, targets(c.entry, c.stop, ex))
 
 
+def largest_group(p: Portfolio, corr: CorrFn, threshold: float) -> float:
+    """Largest open risk that would be lost together, measured around each open position."""
+    best = 0.0
+    for a in p.positions:
+        t = a.risk
+        for b in p.positions:
+            if b is not a and ((r := corr(a.symbol, b.symbol)) is None or r * a.s * b.s >= threshold):
+                t += b.risk
+        best = max(best, t)
+    return best
+
+
+def risk_state(p: Portfolio, rc: RiskConfig, kills: list[str], foreign: list[str], corr: CorrFn) -> dict:
+    """Summary for the dashboard. It decides nothing: entries are blocked by kill switches and `evaluate`."""
+    e = p.equity if p.equity > 0 else 1
+    parts = {"daily_loss": p.daily_loss / rc.max_daily_loss, "drawdown": p.drawdown / rc.max_drawdown,
+             "open_risk": p.open_risk / e / rc.max_portfolio_risk, "group_risk": largest_group(p, corr, rc.group_correlation) / e / rc.max_group_risk,
+             "margin": sum(o.margin for o in p.positions) / e / rc.max_margin_utilisation, "positions": len(p.positions) / rc.max_positions}
+    loss, full = max(parts["daily_loss"], parts["drawdown"]), [k for k in ("open_risk", "group_risk", "margin", "positions") if parts[k] >= .999]
+    bare = [o.symbol for o in p.positions if o.stop is None]
+    why = [f"kill switch {k}" for k in kills] + [f"{x} has no stop" for x in bare] + [f"{x} was not opened by this engine" for x in foreign]
+    why += [f"{k} at {parts[k]:.0%} of its limit" for k in ("daily_loss", "drawdown") if parts[k] >= .5] + [f"{k} capacity is used up" for k in full]
+    state = ("TRADING HALTED" if kills else "HIGH RISK" if bare or foreign or loss >= .8 else "WARNING" if loss >= .5 or full else "SAFE")
+    return {"state": state, "usage": max(parts.values()), "parts": parts, "reasons": why}
+
+
 def exposure(p: Portfolio) -> dict:
     lg = sum(o.notional for o in p.positions if o.s > 0)
     sh = sum(o.notional for o in p.positions if o.s < 0)

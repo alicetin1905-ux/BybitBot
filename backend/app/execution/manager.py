@@ -185,6 +185,10 @@ class TradeManager:
                 await self._count_failure("order lost")
             return
         await self._record_order(o)
+        if not row.plan.get("confirmed"):
+            row = await self._save(row, confirmed=True)
+            await self.emit("order_confirmed", f"entry {row.symbol} is on the exchange, status {o.status}",
+                            {"symbol": row.symbol, "side": row.side, "order_id": o.order_id, "status": o.status})
         if not o.done:
             limit = self.s.limit_entry_timeout_s or TF_MS[self.s.base_tf] / 1000 - 60
             if age > (limit if row.plan.get("limit") else 20):

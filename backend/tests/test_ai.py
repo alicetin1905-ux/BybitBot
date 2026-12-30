@@ -44,8 +44,8 @@ async def run(make_settings, prov, side="LONG", **kw):
 
 async def test_agreement(make_settings):
     d, v = await run(make_settings, Fake(final=fin(stop=97.5)))
-    assert v.usable and v.decision == "LONG" and v.confidence == .8 and len(v.reports) == 5 and v.stop_price == 97.5
-    assert not d.active and d.status()["calls_last_hour"] == 6
+    assert v.usable and v.decision == "LONG" and v.confidence == .8 and len(v.reports) == 6 and v.stop_price == 97.5
+    assert not d.active and d.status()["calls_last_hour"] == 7
 
 
 @pytest.mark.parametrize("reports,final,want", [
@@ -54,7 +54,7 @@ async def test_agreement(make_settings):
     ({"risk": rep(veto=True)}, fin(), "NO_TRADE"),
     ({}, fin("SHORT"), "NO_TRADE"),
     ({}, fin("WAIT"), "WAIT"),
-    ({k: rep("NEUTRAL") for k in ("trend", "momentum", "liquidity", "regime")}, fin(), "WAIT"),
+    ({k: rep("NEUTRAL") for k in ("trend", "momentum", "liquidity", "regime", "correlation")}, fin(), "WAIT"),
 ])
 async def test_disagreement(make_settings, reports, final, want):
     _, v = await run(make_settings, Fake(reports, final))
@@ -81,7 +81,7 @@ async def test_one_missing_analyst_lowers_confidence(make_settings):
 
 
 async def test_budget_and_disabled(make_settings):
-    d, _ = await run(make_settings, Fake(), ai_max_calls_per_hour=7)
+    d, _ = await run(make_settings, Fake(), ai_max_calls_per_hour=8)
     assert (await d.analyse("LONG", PAYLOAD)).status == "budget"
     _, v = await run(make_settings, None)
     assert v.status == "disabled" and make_provider(make_settings(ai_enabled=True)) is None

@@ -28,7 +28,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.ai.agents import ANALYSTS
-from app.api.auth import COOKIE, Auth, operator, session
+from app.api.auth import COOKIE, Auth, session
+from app.api.auth import operator as check_operator
 from app.backtest.metrics import summarise
 from app.config import Settings
 from app.db import (
@@ -50,7 +51,7 @@ from app.db import (
 from app.engine import Engine
 from app.exchange.rest import BybitError, TransportError
 from app.market.candles import TF_MS, parse_klines
-from app.quant.indicators import ema
+from app.quant.indicators import atr, ema, macd, rsi, session_vwap
 from app.quant.strategies import LIBRARY
 
 log = logging.getLogger("api")
@@ -135,7 +136,13 @@ async def login(b: Login, req: Request, res: Response):
     a: Auth = req.app.state.auth
     if not a.origin_ok(req):
         raise HTTPException(403, "cross-site request refused")
-    token, role = a.login(b.username, b.password, req.client.host if req.client else "?")
+    try:
+        token, role = a.login(b.username, b.password, req.client.host if req.client else "?")
+    except HTTPException as x:
+        if x.status_code == 401:  # the typed name is left out: people type passwords into the wrong field
+            await eng(req).emit("security", "failed login", {"action": "login", "ok": False}, "warning")
+        raise
+    await eng(req).emit("security", f"{role} signed in", {"action": "login", "ok": True, "role": role})
     res.set_cookie(COOKIE, token, max_age=a.s.session_hours * 3600, httponly=True, samesite="strict", secure=a.s.cookie_secure)
     return {"user": b.username, "role": role}
 
@@ -162,6 +169,18 @@ async def system_status(e: Engine = Depends(eng)):
 async def system_events(e: Engine = Depends(eng), limit: int = Query(200, ge=1, le=1000), kind: str | None = None):
     q = select(SystemEvent).order_by(SystemEvent.id.desc()).limit(limit)
     return [row(x) for x in await e.db.rows(q.where(SystemEvent.kind == kind) if kind else q)]
+
+
+async def operator(req: Request) -> dict:
+    """Operator check plus an audit event for every command, allowed or refused."""
+    e, path = eng(req), req.url.path
+    try:
+        d = check_operator(req)
+    except HTTPException as x:
+        await e.emit("security", f"refused {path}: {x.detail}", {"action": path, "ok": False}, "warning")
+        raise
+    await e.emit("security", f"operator requested {path}", {"action": path, "ok": True, "role": d["r"]})
+    return d
 
 
 def problem(r: dict) -> dict:
@@ -244,7 +263,9 @@ async def pnl_periods(e: Engine) -> dict:
 async def account(e: Engine = Depends(ready)):
     t = await e.db.rows(select(Trade).where(Trade.mode == e.broker.name))
     win, loss = sum(x.net_pnl for x in t if x.net_pnl > 0), -sum(x.net_pnl for x in t if x.net_pnl < 0)
-    return e.account_view() | await pnl_periods(e) | {
+    v, per = e.account_view(), await pnl_periods(e)
+    # Everything today that is not a closed trade: open positions and targets already taken from them.
+    return v | per | {"daily_open": v["daily_pnl"] - per["daily_realised"] if v else None,
         "environment": e.s.environment, "mode": e.broker.name, "trades": len(t),
         "win_rate": sum(x.net_pnl > 0 for x in t) / len(t) if t else None, "profit_factor": win / loss if loss else None,
         "drawdown": e.acct.portfolio().drawdown, "open_positions": len(e.m.positions), "exposure": e.risk_view()["exposure"]}
@@ -253,6 +274,30 @@ async def account(e: Engine = Depends(ready)):
 @api.get("/positions")
 async def positions(e: Engine = Depends(ready)):
     return e.positions_view()
+
+
+@api.get("/account/history")
+async def account_history(e: Engine = Depends(ready), hours: int = Query(24, ge=1, le=24 * 400)):
+    """Recorded account values, one point every five minutes, thinned to at most 200."""
+    q = select(PerformanceMetric).where(PerformanceMetric.mode == e.broker.name, PerformanceMetric.ts >= datetime.now(UTC) - timedelta(hours=hours))
+    r = await e.db.rows(q.order_by(PerformanceMetric.ts))
+    keys = ("balance", "equity", "available", "unrealised", "daily_pnl", "used_margin", "gross_x", "open_risk")
+    return {"hours": hours, "points": [{"ts": ms(x.ts)} | {k: x.data.get(k) for k in keys} for x in r[::-1][::max(1, -(-len(r) // 200))][::-1]]}
+
+
+@api.get("/positions/{symbol}/history")
+async def position_history(symbol: str, e: Engine = Depends(ready)):
+    """Orders, fills and entry decision of the open position."""
+    r = e.m.rows.get(symbol)
+    if r is None:
+        raise HTTPException(404, "no managed position in this symbol")
+    # The journal stores fills when a position closes, so an open one is read from the exchange.
+    fills = [{"id": f.exec_id, "ts": datetime.fromtimestamp(f.ts / 1000, UTC).isoformat(), "side": f.side, "kind": f.kind, "qty": f.qty,
+              "price": f.price, "fee": f.fee} for f in await e.broker.fills(symbol, ms(r.opened_at) - 5000)]
+    return {"symbol": symbol, "opened_at": r.opened_at.isoformat(), "planned_entry": r.planned_entry, "initial_stop": r.initial_stop,
+            "initial_risk": r.initial_risk, "reasons": r.plan.get("reasons"), "ai": r.plan.get("ai"), "components": r.plan.get("components"),
+            "orders": [row(x) for x in await e.db.rows(select(OrderRow).where(OrderRow.position_id == r.id).order_by(OrderRow.id))],
+            "fills": fills}
 
 
 @api.get("/orders")
@@ -288,16 +333,42 @@ def as_bt(t: Trade) -> dict:
             "strategy": t.strategy, "regime": t.regime, "exit_reason": t.exit_reason}
 
 
+def ms(t: datetime) -> int:
+    return int((t if t.tzinfo else t.replace(tzinfo=UTC)).timestamp() * 1000)
+
+
+def pnl_table(ts: list[Trade]) -> dict:
+    """Net PnL of closed trades per UTC day, ISO week and month."""
+    out: dict[str, dict[str, dict]] = {"day": {}, "week": {}, "month": {}}
+    for t in ts:
+        d = datetime.fromtimestamp(ms(t.closed_at) / 1000, UTC)
+        iso = d.isocalendar()
+        for k, key in (("day", f"{d:%Y-%m-%d}"), ("week", f"{iso.year}-W{iso.week:02d}"), ("month", f"{d:%Y-%m}")):
+            x = out[k].setdefault(key, {"period": key, "pnl": 0.0, "trades": 0})
+            x["pnl"], x["trades"] = x["pnl"] + t.net_pnl, x["trades"] + 1
+    return {k: list(v.values()) for k, v in out.items()}
+
+
 @api.get("/performance")
-async def performance(e: Engine = Depends(ready), days: int = Query(90, ge=1, le=400)):
-    since = datetime.now(UTC) - timedelta(days=days)
-    ts = await e.db.rows(select(Trade).where(Trade.mode == e.broker.name).order_by(Trade.closed_at))
+async def performance(e: Engine = Depends(ready), days: int = Query(90, ge=0, le=400)):
+    """Closed trades and recorded equity of the last `days` days; 0 means everything."""
+    now = datetime.now(UTC)
+    since = now - timedelta(days=days) if days else datetime(2000, 1, 1, tzinfo=UTC)
+    everything = await e.db.rows(select(Trade).where(Trade.mode == e.broker.name).order_by(Trade.closed_at))
+    ts = [t for t in everything if ms(t.closed_at) >= since.timestamp() * 1000]
+    before = [t for t in everything if days and (since - timedelta(days=days)).timestamp() * 1000 <= ms(t.closed_at) < since.timestamp() * 1000]
     eq = await e.db.rows(select(PerformanceMetric).where(PerformanceMetric.mode == e.broker.name, PerformanceMetric.ts >= since)
                          .order_by(PerformanceMetric.ts))
-    curve = [(int((x.ts if x.ts.tzinfo else x.ts.replace(tzinfo=UTC)).timestamp() * 1000), x.equity) for x in eq]
+    curve = [(ms(x.ts), x.equity) for x in eq]
     step = max(1, len(curve) // 1500)
-    return {"source": e.broker.name, "metrics": summarise([as_bt(t) for t in ts], curve, e.s.risk.starting_balance),
-            "equity": curve[::step]} | await pnl_periods(e)
+    # Older results exist: the period starts from the equity recorded at its beginning, not from the first deposit.
+    older = days and curve and await e.db.rows(select(PerformanceMetric.id).where(
+        PerformanceMetric.mode == e.broker.name, PerformanceMetric.ts < since).limit(1))
+    start = curve[0][1] if older else e.s.risk.starting_balance
+    prev = summarise([as_bt(t) for t in before], None, start) if before else None
+    return {"source": e.broker.name, "days": days, "metrics": summarise([as_bt(t) for t in ts], curve, start), "equity": curve[::step],
+            "equity_days": len({t // 86_400_000 for t, _ in curve}), "pnl": pnl_table(ts),
+            "previous": prev and {k: prev.get(k) for k in ("trades", "net_pnl", "win_rate", "profit_factor", "avg_r")}} | await pnl_periods(e)
 
 
 # ---- market -------------------------------------------------------------------------------------------------
@@ -352,6 +423,14 @@ async def market(symbol: str, e: Engine = Depends(ready)):
             "liquidations": [q for q in e.liqs if q["symbol"] == symbol]}
 
 
+def indicators(r: np.ndarray) -> dict:
+    """The same functions the strategies use, so the chart cannot disagree with the engine."""
+    t, _, h, lo, c, v = r[:, :6].T
+    line, signal = macd(c)
+    return {k: x.tolist() for k, x in {"ema20": ema(c, 20), "ema50": ema(c, 50), "vwap": session_vwap(t, h, lo, c, v), "atr": atr(h, lo, c),
+                                       "rsi": rsi(c), "macd": line, "macd_signal": signal, "macd_hist": line - signal}.items()}
+
+
 @api.get("/market/{symbol}/candles")
 async def candles(symbol: str, req: Request, e: Engine = Depends(ready), tf: str = "60", limit: int = Query(500, ge=50, le=1000)):
     known(symbol, e)
@@ -372,7 +451,7 @@ async def candles(symbol: str, req: Request, e: Engine = Depends(ready), tf: str
             cache.clear()
         cache[key] = (time.time(), {
             "symbol": symbol, "tf": tf, "source": src, "last_closed": closed == len(rows), "candles": rows.tolist(),
-            "ema20": ema(rows[:, 4], 20).tolist(), "ema50": ema(rows[:, 4], 50).tolist()})
+            "indicators": indicators(rows)})
     return cache[key][1]
 
 
@@ -487,8 +566,8 @@ async def ws(sock: WebSocket):
     async def send(m: dict) -> None:
         await asyncio.wait_for(sock.send_json(jsonable_encoder(clean(m))), 10)
     try:
-        await send({"type": "hello", "status": e.status(), "events": list(e.events)[-150:],
-                    "setups": [x.as_dict() for x in e.setups], "positions": e.positions_view(), "account": e.account_view()})
+        await send(e.envelope({"type": "hello", "status": e.status(), "events": list(e.events)[-150:],
+                    "setups": [x.as_dict() for x in e.setups], "positions": e.positions_view(), "account": e.account_view()}))
         while not rd.done() and q in e.subscribers and a.read(sock.cookies.get(COOKIE)):
             try:
                 await send(await asyncio.wait_for(q.get(), 15))
