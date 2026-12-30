@@ -1,5 +1,5 @@
 import { X, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../lib/api'
 import { useStore } from '../lib/store'
 
@@ -28,9 +28,9 @@ export function Section({ title, icon: Icon, right, children, className = '', bo
 }) {
   return (
     <section aria-label={title} style={style} className={`surface flex min-h-0 flex-col ${className}`}>
-      <header className="flex min-h-9 shrink-0 items-center gap-2 border-b border-line px-3 py-1.5">
-        {Icon && <Icon aria-hidden size={15} className="shrink-0 text-info" />}
-        <h2 className="text-[13px] whitespace-nowrap">{title}</h2><div className="ml-auto flex min-w-0 items-center gap-2 text-[11px] text-dim">{right}</div>
+      <header className="flex min-h-10 shrink-0 items-center gap-2.5 px-3.5 pt-2 pb-1">
+        {Icon && <span className="grid size-7 shrink-0 place-items-center rounded-full border border-info/70 bg-info/15"><Icon aria-hidden size={16} className="text-gold" /></span>}
+        <h2 className="text-[16px] whitespace-nowrap">{title}</h2><div className="ml-auto flex min-w-0 items-center gap-2 overflow-hidden text-[12.5px] text-soft">{right}</div>
       </header>
       <div className={`min-h-0 flex-1 overflow-auto ${body}`}>{children}</div>
     </section>
@@ -39,8 +39,8 @@ export function Section({ title, icon: Icon, right, children, className = '', bo
 /** Segmented choice. */
 export function Seg<T extends string | number>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: [T, string][]; label: string }) {
   return (
-    <div role="group" aria-label={label} className="glass flex w-fit flex-wrap rounded-md text-[11px]">
-      {items.map(([k, t]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded-[5px] px-2 py-1 ${value === k ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{t}</button>)}
+    <div role="group" aria-label={label} className="glass flex w-fit rounded text-[12px] whitespace-nowrap max-sm:flex-wrap">
+      {items.map(([k, t]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded-[3px] px-1.5 py-0.5 sm:px-2 ${value === k ? 'bg-raised text-gold shadow-[inset_0_0_0_1px_var(--color-info)]' : 'text-soft hover:text-ink'}`}>{t}</button>)}
     </div>
   )
 }
@@ -92,12 +92,15 @@ export function Animated({ value, format }: { value: number | null | undefined; 
 }
 
 /** Recorded values as a small line. Fewer than two points draw nothing. */
-export function Spark({ data, color = 'var(--color-info)', label }: { data: (number | null | undefined)[]; color?: string; label: string }) {
+export function Spark({ data, color = 'var(--color-info)', label, className = 'h-5' }: { data: (number | null | undefined)[]; color?: string; label: string; className?: string }) {
+  const id = useId()
   const v = data.filter((x): x is number => x != null && isFinite(x))
-  if (v.length < 2) return <div className="h-5" />
+  if (v.length < 2) return <div className={className} />
   const lo = Math.min(...v), hi = Math.max(...v), y = (x: number) => (hi === lo ? 10 : 18 - ((x - lo) / (hi - lo)) * 16)
   return (
-    <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="h-5 w-full" role="img" aria-label={label}>
+    <svg viewBox="0 0 100 20" preserveAspectRatio="none" className={`w-full ${className}`} role="img" aria-label={label}>
+      <linearGradient id={id} x2="0" y2="1"><stop stopColor={color} stopOpacity=".55" /><stop offset="1" stopColor={color} stopOpacity=".04" /></linearGradient>
+      <polygon points={`0,20 ${v.map((x, i) => `${(i / (v.length - 1)) * 100},${y(x)}`).join(' ')} 100,20`} fill={`url(#${id})`} />
       <polyline points={v.map((x, i) => `${(i / (v.length - 1)) * 100},${y(x)}`).join(' ')} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
   )
@@ -109,7 +112,7 @@ export function Modal({ title, onClose, children, wide, locked }: { title: React
   useEffect(() => { ref.current?.showModal() }, [])
   return (
     <dialog ref={ref} aria-labelledby="dlg" onCancel={(e) => { e.preventDefault(); if (!locked) onClose() }} onClick={(e) => { if (e.target === ref.current && !locked) onClose() }}
-      className={`surface m-auto !bg-panel max-h-[88vh] overflow-auto p-0 text-ink backdrop:bg-black/70 ${wide ? 'w-[min(60rem,95vw)]' : 'w-[min(28rem,93vw)]'}`}>
+      className={`surface solid m-auto max-h-[88vh] overflow-auto p-0 text-ink backdrop:bg-black/70 ${wide ? 'w-[min(60rem,95vw)]' : 'w-[min(28rem,93vw)]'}`}>
       <div className="p-5">
         <div className="mb-3 flex items-start justify-between gap-3"><h2 id="dlg" className="text-base">{title}</h2>
           <button disabled={locked} aria-label="Close dialog" onClick={onClose} className="text-soft hover:text-ink disabled:opacity-40"><X size={18} /></button></div>
@@ -149,7 +152,7 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
   return (
     <div className="overflow-auto">
       <table className="num w-full text-left whitespace-nowrap">
-        <thead className="sticky top-0 z-[1] bg-panel text-[11px] text-dim"><tr>{head.map((h, i) => <th key={i} className="px-2 py-1.5 font-normal">{h}</th>)}</tr></thead>
+        <thead className="sticky top-0 z-[1] bg-panel text-[13px] text-soft"><tr>{head.map((h, i) => <th key={i} className="px-2 py-1.5 font-normal">{h}</th>)}</tr></thead>
         <tbody className="[&>tr]:border-t [&>tr]:border-line/60 [&_td]:px-2 [&_td]:py-1.5">{children}</tbody>
       </table>
       {empty && <Empty>{empty}</Empty>}

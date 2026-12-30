@@ -1,4 +1,4 @@
-import { BookOpen, ChartColumn, ChartLine, Gauge, Layers, ListOrdered } from 'lucide-react'
+import { BookOpen, ChartColumn, ChartLine, Gauge, Layers, ListOrdered, Monitor, PlugZap } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, post } from '../lib/api'
 import { EquityChart } from '../components/Chart'
@@ -7,6 +7,7 @@ import { Journal } from '../components/Journal'
 import { usePerf } from '../components/Kpis'
 import { OrderTable, PositionTable } from '../components/Positions'
 import { RiskMonitor, useRisk } from '../components/Risk'
+import { useStore, type Quality } from '../lib/store'
 import { Empty, KV, Period, Section, Seg, State, Table, usePoll } from '../components/ui'
 import { base, num, pct, signed, spct, tone, usd, when, words } from '../lib/format'
 
@@ -96,6 +97,22 @@ export function RiskView() {
       <Section title="Limits" icon={Gauge} right="set in the server configuration"><State s={r}>{d && <KV rows={LIMITS.map(([t, k, f]) => [t, f(d.limits[k])])} />}</State></Section>
       <Section title="Kill switches"><State s={r}>{d && <ul className="space-y-1">{d.kill_switches.map((k) => <li key={k.kind} className="flex justify-between gap-3"><span className="text-soft">{words(k.kind)}</span><span className={k.active ? 'text-warn' : 'text-soft'}>{k.active ? `▲ ${k.message}` : 'clear'}{k.manual_reset ? ', manual reset' : ''}</span></li>)}</ul>}</State></Section>
       <Section title="Risk events" className="lg:col-span-3"><State s={r} empty={d && !d.events.length ? 'No risk events' : undefined}><Table head={['Time', 'Type', 'Severity', 'Message']}>{d?.events.map((e) => <tr key={e.id}><td>{when(e.ts)}</td><td>{words(e.kind)}</td><td className={e.severity === 'critical' ? 'text-warn' : 'text-soft'}>{e.severity}</td><td>{e.message}</td></tr>)}</Table></State></Section>
+    </div>
+  )
+}
+
+/** Display settings of this browser, and what the server reports about itself. Trading limits cannot be changed here. */
+export function SettingsView() {
+  const { quality, set, status: s, link, user } = useStore(), r = useRisk(), d = r.data
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 p-2 lg:grid-cols-3">
+      <Section title="Display" icon={Monitor} right="saved in this browser">
+        <p className="mb-1.5 text-soft">3D quality</p><Seg label="3D quality" value={quality} onChange={(v) => set({ quality: v as Quality })} items={[['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['off', '3D off']]} />
+        <p className="mt-1.5 text-[12.5px] text-dim">Without a graphics card use Low or 3D off. Movement stops when the system asks for reduced motion.</p>
+        <p className="mt-4 mb-1.5 text-soft">Reporting period</p><Period />
+      </Section>
+      <Section title="Trading limits" icon={Gauge} right="set in the server configuration"><State s={r}>{d && <KV rows={LIMITS.map(([t, k, f]) => [t, f(d.limits[k])])} />}</State></Section>
+      <Section title="Connection" icon={PlugZap}><KV rows={[['Environment', !s ? '–' : s.simulator ? 'Simulator, not Bybit' : s.environment === 'PAPER' ? 'Paper' : 'Bybit Demo'], ['Signed in as', `${user?.user}, ${user?.role}`], ['AI model', s?.ai.enabled ? `on, ${s.ai.calls_last_hour} of ${s.ai.calls_per_hour} calls this hour` : 'off'], ['Scan timeframe', s ? `${s.base_tf} min` : '–'], ['API response time', s ? `${s.latency_ms} ms` : '–'], ['Messages received', String(link?.received ?? 0)], ['Gaps, repeats, invalid', `${link?.gaps ?? 0}, ${link?.duplicates ?? 0}, ${link?.invalid ?? 0}`], ['Reconnects', String(link?.reconnects ?? 0)]]} /></Section>
     </div>
   )
 }

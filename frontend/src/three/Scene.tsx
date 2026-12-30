@@ -12,7 +12,7 @@ import { KV, Seg, SideTag } from '../components/ui'
 import { base, big, num, price, spct, tone } from '../lib/format'
 import { useStore, type Filter, type Quality } from '../lib/store'
 import { Core, Execution, Links } from './Core'
-import { calm, COLORS, hasGroups, LEVEL, phaseColor, QUALITY, regimeTint, type Layout, type Level } from './layout'
+import { calm, COLORS, hasGroups, LEVEL, phaseColor, QUALITY, regimeTint, software, type Layout, type Level } from './layout'
 import { LabelLayer, Projector } from './labels'
 import { Portfolio } from './Portfolio'
 import { nodeAt, Universe } from './Universe'
@@ -26,53 +26,54 @@ class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { ba
 }
 const hasWebgl = () => { try { return !!document.createElement('canvas').getContext('webgl2') } catch { return false } }
 
-export default function Scene() {
+/** `compact` is the panel on the dashboard: only the globe. The full view adds layouts, legend and filters. */
+export default function Scene({ compact }: { compact?: boolean }) {
   const [ok] = useState(hasWebgl)
   const [lost, setLost] = useState(false)
   const no = <div className="grid h-full min-h-40 place-items-center p-6 text-center text-soft">The 3D view is not available on this device. Trading is unaffected, and the Markets view shows the same data.</div>
   if (!ok) return no
   if (lost) return <div className="grid h-full min-h-40 place-items-center"><button className="chip !py-2" onClick={() => setLost(false)}>The graphics context was lost. Reload the 3D view</button></div>
-  return <Guard fallback={no}><View onLost={() => setLost(true)} /></Guard>
+  return <Guard fallback={no}><View compact={compact} onLost={() => setLost(true)} /></Guard>
 }
 
 const HOME: Record<View, [number, number, number]> = { globe: [0, 8, 45], factors: [30, 22, 40], portfolio: [0, 13, 27] }
-function View({ onLost }: { onLost: () => void }) {
+function View({ onLost, compact }: { onLost: () => void; compact?: boolean }) {
   const [view, setView] = useState<View>('globe')
-  const [auto, setAuto] = useState<Level>(1) // chosen by the performance monitor
   const [legend, setLegend] = useState(false)
   const fps = useRef<HTMLSpanElement>(null)
   const cam = useRef<CameraControls>(null)
-  const { group, set, filter, quality } = useStore()
-  const level: Level = quality === 'auto' || quality === 'off' ? auto : LEVEL[quality], q = QUALITY[level]
+  const { group, set, filter, quality, autoLevel: auto } = useStore(), setAuto = (f: (a: Level) => number) => set({ autoLevel: f(useStore.getState().autoLevel) as Level })
+  const level: Level = quality === 'auto' || quality === 'off' ? (software() ? 0 : auto) : LEVEL[quality], q = QUALITY[level]
   useEffect(() => { void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }, [view])
   return (
     <div className="absolute inset-0">
       <Canvas
-        dpr={Math.min(window.devicePixelRatio || 1, q.dpr)} camera={{ position: HOME.globe, fov: 44, far: 300 }} frameloop={q.fps ? 'demand' : 'always'}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        dpr={Math.min(window.devicePixelRatio || 1, q.dpr)} camera={{ position: HOME.globe, fov: 44, far: 300 }} frameloop={compact || q.fps ? 'demand' : 'always'}
+        gl={{ antialias: level > 0 && !software(), alpha: !!compact, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost() })}
         onPointerMissed={() => useStore.getState().select(null)}
       >
-        {quality === 'auto' && <PerformanceMonitor bounds={() => [28, 55]} flipflops={3} onIncline={() => setAuto((a) => Math.min(2, a + 1) as Level)} onDecline={() => setAuto((a) => Math.max(0, a - 1) as Level)} onFallback={() => setAuto(0)} />}
-        {q.fps > 0 && <Ticker fps={q.fps} />}
-        <Surroundings particles={q.particles} rich={level > 0} bloom={q.bloom} />
-        {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} detail={q.detail} names={q.names} /><Links /><Execution /></>}
+        {quality === 'auto' && !software() && <PerformanceMonitor bounds={() => [28, 55]} flipflops={3} onIncline={() => setAuto((a) => Math.min(2, a + 1) as Level)} onDecline={() => setAuto((a) => Math.max(0, a - 1) as Level)} onFallback={() => setAuto(() => 0)} />}
+        {(compact || q.fps > 0) && <Ticker fps={compact ? Math.min(30, q.fps || 30) : q.fps} />}
+        <Surroundings particles={compact ? 0 : q.particles} rich={level > 0} bloom={q.bloom} bare={compact} />
+        {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} detail={q.detail} names={compact ? 0 : q.names} /><Links /><Execution /></>}
         {view === 'factors' && <Axes />}
         <CameraControls ref={cam} makeDefault minDistance={16} maxDistance={110} />
+        <Aspect />
         <Drift cam={cam} on={view === 'globe'} />
         <Focus cam={cam} view={view} />
         <Projector />
-        {q.bloom && <Bloom />}
-        <Fps out={fps} />
+        {q.bloom && !compact && <Bloom />}
+        {!compact && <Fps out={fps} />}
       </Canvas>
       <LabelLayer />
 
-      <Phase view={view} />
+      {!compact && <><Phase view={view} />
       <div className="absolute top-2 right-2 z-10 flex max-w-[60%] flex-wrap justify-end gap-1.5 text-[11px]">
         <Seg value={view} onChange={setView} label="3D view" items={[['globe', 'Globe'], ['factors', 'Factors'], ['portfolio', 'Portfolio']]} />
-        {view === 'globe' && <button aria-pressed={group} onClick={() => set({ group: !group })} className={`glass rounded-md px-2 py-1 max-sm:hidden ${group ? 'text-info' : 'text-soft'}`}>Groups</button>}
-        <button aria-pressed={legend} onClick={() => setLegend(!legend)} className="glass rounded-md px-2 py-1 text-soft hover:text-ink">Legend</button>
-        <button onClick={() => { useStore.getState().select(null); void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }} className="glass rounded-md px-2 py-1 text-soft hover:text-ink max-sm:hidden">Reset view</button>
+        {view === 'globe' && <button aria-pressed={group} onClick={() => set({ group: !group })} className={`glass rounded px-2 py-1 max-sm:hidden ${group ? 'text-info' : 'text-soft'}`}>Groups</button>}
+        <button aria-pressed={legend} onClick={() => setLegend(!legend)} className="glass rounded px-2 py-1 text-soft hover:text-ink">Legend</button>
+        <button onClick={() => { useStore.getState().select(null); void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }} className="glass rounded px-2 py-1 text-soft hover:text-ink max-sm:hidden">Reset view</button>
       </div>
       {legend && <Legend view={view} />}
       <Selected />
@@ -84,9 +85,20 @@ function View({ onLost }: { onLost: () => void }) {
         <select aria-label="3D quality" value={quality} onChange={(e) => set({ quality: e.target.value as Quality })} className="glass rounded-md px-1.5 py-1 text-soft">
           {[['auto', 'Automatic quality'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['off', '3D off']].map(([k, t]) => <option key={k} value={k}>{t}</option>)}
         </select>
-      </label>
+      </label></>}
     </div>
   )
+}
+
+/** Moves the camera back in narrow frames, so that the whole globe stays visible. */
+function Aspect() { const { camera, size } = useThree(); useEffect(() => { const c = camera as THREE.PerspectiveCamera; c.fov = Math.min(70, 44 * Math.max(1, 1.0 / (size.width / size.height))); c.updateProjectionMatrix() }, [size]); return null }
+
+export function PhaseLine() {
+  const st = useStore((s) => s.status)
+  if (!st) return null
+  const p = st.progress, now = Object.keys(st.ai.active)[0]
+  return <div className="pointer-events-none text-center"><div className="flex items-center justify-center gap-2 text-[15px] font-semibold tracking-wide"><span className="size-2.5 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{st.phase}</span>{st.phase_symbol && <span className="text-gold">{base(st.phase_symbol)}</span>}</div>
+    <div className="num text-[12.5px] text-soft">{p.running ? `${p.analysed} of ${p.total} markets analyzed` : now ? `AI is judging ${base(now)}` : st.btc.regime ? `BTC: ${st.btc.regime.toLowerCase()}` : 'Waiting for the first scan'}</div></div>
 }
 
 function Phase({ view }: { view: View }) {
@@ -126,7 +138,7 @@ function Legend({ view }: { view: View }) {
   return (
     <div className="glass absolute top-11 right-2 z-20 w-64 rounded-lg p-3 text-[11px] text-soft">
       {view === 'portfolio' ? <p>Column height is position size relative to equity. The disc is margin. Links show the correlation of hourly returns, amber from 0.70.</p> : <>
-        <ul className="space-y-1">{row(COLORS.gold, 'One of the best three setups')}{row(COLORS.up, 'Bullish trend, or long position')}{row(COLORS.down, 'Bearish trend, or short position')}{row(COLORS.blue, 'Neutral')}{row(COLORS.warn, 'Elevated risk: unstable, very volatile or no data')}{row(COLORS.ai, 'The AI is analyzing it')}</ul>
+        <ul className="space-y-1">{row(COLORS.gold, 'One of the best three setups')}{row(COLORS.up, 'Bullish trend, or long position')}{row(COLORS.down, 'Bearish trend, or short position')}{row(COLORS.neutral, 'Neutral')}{row(COLORS.warn, 'Elevated risk: unstable, very volatile or no data')}{row(COLORS.ai, 'The AI is analyzing it')}</ul>
         <p className="mt-2">Size is 24h turnover. {view === 'globe' ? 'Height above the globe is the setup score. Each sector is one correlation group, and markets further north move more with BTC.' : 'Left to right is volatility, height is momentum, front to back is relative strength.'}</p>
         <p className="mt-2">A white flash is a market just analyzed. The light band runs during a scan. Lines from the centre lead to top setups and positions. Moving lights are orders and opportunities. The slow rotation is decoration.</p>
       </>}
@@ -160,14 +172,15 @@ function Focus({ cam, view }: { cam: React.RefObject<CameraControls | null>; vie
   return null
 }
 
-function Surroundings({ particles, rich, bloom }: { particles: number; rich: boolean; bloom: boolean }) {
+function Surroundings({ particles, rich, bloom, bare }: { particles: number; rich: boolean; bloom: boolean; bare?: boolean }) {
   const btc = useStore((s) => s.status?.btc), { gl, scene } = useThree(), still = useMemo(calm, [])
   const tint = regimeTint(btc ?? {}), light = useRef<THREE.HemisphereLight>(null), c = useMemo(() => new THREE.Color(tint), [tint])
   const uni = useMemo(() => ({ t: { value: 0 } }), [])
   useEffect(() => { // drawn inside the canvas: additive light needs something to add to
+    if (bare) return
     const c = document.createElement('canvas'); c.width = c.height = 512
     const g = c.getContext('2d')!, f = g.createRadialGradient(256, 225, 0, 256, 225, 360)
-    f.addColorStop(0, '#10202f'); f.addColorStop(0.55, '#080e17'); f.addColorStop(1, '#05080d'); g.fillStyle = f; g.fillRect(0, 0, 512, 512)
+    f.addColorStop(0, '#2a1808'); f.addColorStop(0.55, '#120a05'); f.addColorStop(1, '#0a0705'); g.fillStyle = f; g.fillRect(0, 0, 512, 512)
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t
     return () => { scene.background = null; t.dispose() }
   }, [])
@@ -188,13 +201,13 @@ function Surroundings({ particles, rich, bloom }: { particles: number; rich: boo
   return (
     <>
       <ambientLight intensity={0.5} />
-      <hemisphereLight ref={light} args={['#8fa3c0', '#0b1018', 0.8]} />
+      <hemisphereLight ref={light} args={['#c8ab8c', '#140c06', 0.8]} />
       <directionalLight position={[20, 30, 18]} intensity={1.7} />
       <directionalLight position={[-22, -6, -16]} intensity={0.9} color={COLORS.gold} />
       {particles > 0 && <points geometry={geo} raycast={() => null} frustumCulled={false}>
         <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uni}
           vertexShader="uniform float t; varying float vA; void main(){ vec3 p = position; float a = t * .012 * (1. + fract(position.y)); p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; vec4 mv = modelViewMatrix * vec4(p,1.); vA = .25 + .3 * fract(position.x * 7.); gl_PointSize = min(5., 70. / -mv.z); gl_Position = projectionMatrix * mv; }"
-          fragmentShader="varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(.55,.75,.9, vA * max(0., 1. - d)); }" />
+          fragmentShader="varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(1.,.72,.4, vA * max(0., 1. - d)); }" />
       </points>}
     </>
   )
@@ -214,16 +227,35 @@ function Bloom() {
   return null
 }
 
-function Ticker({ fps }: { fps: number }) {
-  const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => { const i = setInterval(() => { if (!document.hidden) invalidate() }, 1000 / fps); return () => clearInterval(i) }, [fps])
+export function Ticker({ fps }: { fps: number }) {
+  const invalidate = useThree((s) => s.invalidate), gl = useThree((s) => s.gl)
+  useEffect(() => {
+    let timer = 0, raf = 0, on = true
+    const g = gl.getContext() as WebGL2RenderingContext
+    const after = (f: () => void, ms: number) => { timer = window.setTimeout(() => { if (on) f() }, ms) }
+    // Draw, wait until the frame is really finished, then rest. A slow machine rests longer than it draws, so the page stays usable.
+    const step = () => {
+      if (document.hidden) return after(step, 500)
+      const t = performance.now(); invalidate()
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
+        const fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush()
+        const check = () => {
+          const cost = performance.now() - t
+          if (fence && cost < 4000 && g.getSyncParameter(fence, g.SYNC_STATUS) !== g.SIGNALED) return after(check, 4)
+          g.deleteSync(fence); after(step, cost > 60 ? cost * 1.5 : Math.max(0, 1000 / fps - cost))
+        }
+        check()
+      }) })
+    }
+    step(); return () => { on = false; clearTimeout(timer); cancelAnimationFrame(raf) }
+  }, [fps, gl])
   return null
 }
 
 function Axes() {
   const pts = (x: number, y: number, z: number) => new Float32Array([-x, -y, -z, x, y, z])
   return <>{[[23, 0, 0], [0, 11, 0], [0, 0, 23]].map((a, i) => (
-    <lineSegments key={i}><bufferGeometry><bufferAttribute attach="attributes-position" args={[pts(a[0], a[1], a[2]), 3]} /></bufferGeometry><lineBasicMaterial color="#5a6a7e" /></lineSegments>
+    <lineSegments key={i}><bufferGeometry><bufferAttribute attach="attributes-position" args={[pts(a[0], a[1], a[2]), 3]} /></bufferGeometry><lineBasicMaterial color="#8a7a68" /></lineSegments>
   ))}</>
 }
 

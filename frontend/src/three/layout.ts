@@ -3,7 +3,7 @@ import { isRisky } from '../lib/store'
 
 export type Layout = 'globe' | 'factors'
 export const COLORS = {
-  up: '#1fc98b', down: '#f2555c', info: '#22cfe6', blue: '#4a8df8', gold: '#e2b45a', ai: '#a48bff', warn: '#f5923a', off: '#5a6a7e', ink: '#e9f0f7', bg: '#05080d',
+  up: '#22e04e', down: '#ff3c2e', info: '#ff9422', neutral: '#a39a90', gold: '#ffe0a0', ai: '#4b93ff', warn: '#ffd640', off: '#8a7a68', ink: '#faf5ee', bg: '#050403',
 }
 export const R = 12 // globe radius
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
@@ -56,7 +56,7 @@ export function nodeColor(m: Market, held?: 'LONG' | 'SHORT', top?: boolean): st
   if (held) return held === 'LONG' ? COLORS.up : COLORS.down
   if (top) return COLORS.gold
   if (isRisky(m)) return COLORS.warn
-  return (m.trend ?? 0) > 0 ? COLORS.up : (m.trend ?? 0) < 0 ? COLORS.down : COLORS.blue
+  return (m.trend ?? 0) > 0 ? COLORS.up : (m.trend ?? 0) < 0 ? COLORS.down : COLORS.neutral
 }
 /** Brightness from the opportunity score; markets without a setup stay dim. */
 export const brightness = (m: Market, held: boolean) => (held ? 1.5 : m.score == null ? 0.5 : 0.7 + 0.8 * clamp((m.score - 40) / 50, 0, 1))
@@ -88,4 +88,16 @@ export const QUALITY: Record<Level, { dpr: number; dots: number; particles: numb
   3: { dpr: 2, dots: 6000, particles: 2200, halo: true, bloom: true, detail: 3, names: 14, fps: 0 },
 }
 export const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const
+/** True when the browser draws 3D on the processor. Edge smoothing on a transparent canvas is then far too slow. */
+export const software = (() => {
+  let known: boolean | undefined
+  return () => (known ??= (() => {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info')
+      const name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''
+      gl?.getExtension('WEBGL_lose_context')?.loseContext()
+      return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)
+    } catch { return false }
+  })())
+})()
 export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches

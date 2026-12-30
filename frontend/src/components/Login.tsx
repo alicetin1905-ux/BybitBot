@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Logo, Room } from '../art/Art'
 import { post } from '../lib/api'
 import { useStore } from '../lib/store'
 
@@ -7,7 +8,8 @@ export function Login({ offline }: { offline: string }) {
   const [error, setError] = useState(offline), [busy, setBusy] = useState(false)
   return (
     <main className="grid h-full place-items-center p-4">
-      <form className="w-full max-w-xs space-y-3 surface p-6" onSubmit={async (e) => {
+      <Room className="fixed inset-0 h-full w-full opacity-60" />
+      <form className="relative w-full max-w-sm space-y-3 surface p-8" onSubmit={async (e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
         setBusy(true); setError('')
@@ -15,7 +17,7 @@ export function Login({ offline }: { offline: string }) {
         catch (x: any) { setError(x.message) }
         setBusy(false)
       }}>
-        <h1 className="text-xl">BTC <span className="text-gold">IMPULSE</span></h1>
+        <div className="flex items-center gap-3"><Logo /><h1 className="text-[28px] text-gold">BTC IMPULSE</h1></div>
         <p className="text-soft">AI Trading Command Center. Demo trading only. No live orders can be placed.</p>
         <label className="block text-soft">User name<input name="username" autoComplete="username" required defaultValue="admin" className="mt-1 w-full field !py-2" /></label>
         <label className="block text-soft">Password<input name="password" type="password" autoComplete="current-password" required autoFocus className="mt-1 w-full field !py-2" /></label>

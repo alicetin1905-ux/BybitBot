@@ -1,71 +1,77 @@
 @import 'tailwindcss';
 
-/* Design tokens. Surfaces go from deep black to navy, cyan leads, gold marks what matters most. */
+/* Design tokens. Near-black surfaces, amber light. Green and red are kept for results and direction, blue for the AI. */
 @theme {
-  --color-bg: #05080d;
-  --color-panel: #0a0f17;
-  --color-raised: #131c29;
-  --color-line: #1c2736;
-  --color-edge: #37485f;
-  --color-ink: #e9f0f7;
-  --color-soft: #a3b1c2;
-  --color-dim: #7a8a9e;
-  --color-up: #1fc98b;
-  --color-down: #f2555c;
-  --color-info: #22cfe6;
-  --color-gold: #d9ae55;
-  --color-ai: #a48bff;
-  --color-aiblue: #5a95ff;
-  --color-warn: #f5a83a;
-  --color-crit: #ff3545;
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, monospace;
-  --font-head: 'Chakra Petch', 'Inter Variable', sans-serif;
+  --color-bg: #050403;
+  --color-panel: #0c0907;
+  --color-raised: #24170b;
+  --color-line: #3a2611;
+  --color-edge: #87500f;
+  --color-ink: #faf5ee;
+  --color-soft: #c8bbab;
+  --color-dim: #9a8b79;
+  --color-up: #22e04e;
+  --color-down: #ff4a3d;
+  --color-info: #ff9d24;
+  --color-gold: #ffb64d;
+  --color-ai: #5b9dff;
+  --color-aiblue: #ff9d24;
+  --color-warn: #ffd640;
+  --color-crit: #d9201a;
+  --font-sans: 'Roboto Condensed Variable', 'Arial Narrow', ui-sans-serif, sans-serif;
+  --font-mono: var(--font-sans);
+  --font-head: var(--font-sans);
 }
 
 html, body, #root { height: 100%; }
 body {
-  background: radial-gradient(1200px 700px at 50% 20%, #0c1522 0%, transparent 70%), var(--color-bg);
-  color: var(--color-ink); font-family: var(--font-sans); font-size: 13px; color-scheme: dark; -webkit-font-smoothing: antialiased;
+  background:
+    linear-gradient(115deg, transparent 21.9%, rgb(255 150 40 / 0.35) 22%, transparent 22.25%) 0 0 / 100% 210px no-repeat,
+    linear-gradient(65deg, transparent 77.7%, rgb(255 150 40 / 0.35) 77.9%, transparent 78.1%) 0 0 / 100% 210px no-repeat,
+    radial-gradient(900px 340px at 50% 0%, rgb(120 60 10 / 0.35), transparent 70%),
+    radial-gradient(1000px 420px at 50% 105%, rgb(140 70 10 / 0.3), transparent 70%), var(--color-bg);
+  color: var(--color-ink); font-family: var(--font-sans); font-size: 14px; color-scheme: dark; -webkit-font-smoothing: antialiased;
 }
-* { scrollbar-width: thin; scrollbar-color: #2a394d transparent; }
-:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: #5c390f transparent; }
+:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
 button:not(:disabled) { cursor: pointer; }
-h1, h2, h3, legend { font-family: var(--font-head); font-weight: 600; letter-spacing: 0.01em; }
+h1, h2, h3, legend { font-weight: 600; letter-spacing: 0.01em; }
+h2 { text-transform: uppercase; }
 
-@utility num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-@utility head { font-family: var(--font-head); font-weight: 600; }
-@utility glass {
-  background: color-mix(in srgb, var(--color-panel) 80%, transparent);
-  border: 1px solid var(--color-line);
-  backdrop-filter: blur(10px);
-}
-/* Brushed edge: lighter at the top, as if lit from above. */
-@utility surface {
-  background: linear-gradient(180deg, rgb(18 27 41 / 0.86), rgb(8 12 19 / 0.9));
-  border: 1px solid var(--color-line); border-top-color: var(--color-edge); border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 10px 30px rgb(0 0 0 / 0.4);
-}
-@utility field { background: rgb(5 8 13 / 0.8); border: 1px solid var(--color-line); border-radius: 6px; padding: 6px 8px; color: var(--color-ink); }
-@utility chip { border: 1px solid var(--color-line); border-radius: 6px; padding: 3px 8px; font-size: 12px; color: var(--color-soft); white-space: nowrap; }
+@utility num { font-variant-numeric: tabular-nums; }
+@utility head { font-weight: 600; }
+@utility glass { background: rgb(12 9 7 / 0.82); border: 1px solid var(--color-line); }
+/* Cut corners with a lit edge. The image is stretched only along its straight sides. */
+@utility surface { border: 1px solid transparent; border-image: url('./assets/frame.svg') 40 fill / 34px / 7px; }
+@utility surface-hot { border: 1px solid transparent; border-image: url('./assets/frame-hot.svg') 40 fill / 26px / 5px; }
+@utility surface-red { border: 1px solid transparent; border-image: url('./assets/frame-red.svg') 40 fill / 34px / 7px; }
+@utility surface-alarm { border: 1px solid transparent; border-image: url('./assets/frame-alarm.svg') 40 fill / 34px / 7px; }
+@utility surface-off { border: 1px solid transparent; border-image: url('./assets/frame-off.svg') 40 fill / 26px / 5px; }
+/* For windows over other content: opaque inside the frame. */
+@utility solid { border-width: 10px; background: var(--color-panel) padding-box; }
+@utility field { background: rgb(5 4 3 / 0.85); border: 1px solid var(--color-line); border-radius: 4px; padding: 6px 8px; color: var(--color-ink); }
+@utility chip { border: 1px solid var(--color-edge); border-radius: 4px; padding: 3px 8px; font-size: 12.5px; color: var(--color-soft); white-space: nowrap; }
 
 .stale { opacity: 0.5; filter: saturate(0.3); transition: opacity 0.3s; }
 
-/* Command grid. The areas are the same everywhere, only the arrangement changes. */
-.command { display: grid; gap: 8px; padding: 8px; grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'core' 'ai' 'pos' 'risk' 'scan' 'chart' 'feed'; }
-.command > * { min-width: 0; }
-@media (max-width: 1199px) { .command > * { max-height: 560px; } }
-@media (min-width: 768px) {
-  .command { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'core core' 'ai risk' 'pos pos' 'chart chart' 'scan feed'; }
-}
+/* Dashboard grid. The areas are the same everywhere, only the arrangement changes. */
+.command { display: grid; gap: 10px; padding: 8px 10px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'core' 'pos' 'ai' 'risk' 'uni' 'chart' 'perf'; }
+.command > *, .side > * { min-width: 0; position: relative; }
+.side { display: contents; }
+.command .surface { z-index: 1; }
+@media (max-width: 1199px) { .command > *, .side > * { max-height: 560px; } }
+@media (min-width: 768px) { .command { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'core core' 'pos pos' 'ai uni' 'risk perf' 'chart chart'; } }
 @media (min-width: 1200px) {
-  .command > * { min-height: 0; }
-  .command { height: 100%; min-height: 720px; grid-template-columns: minmax(250px, 17fr) minmax(0, 25fr) minmax(0, 25fr) minmax(280px, 20fr);
-    grid-template-rows: minmax(0, 1.75fr) minmax(0, 1fr);
-    grid-template-areas: 'scan core core ai' 'feed chart pos risk'; }
+  .command > *, .side > * { min-height: 0; }
+  .command { height: 100%; min-height: 664px; grid-template-columns: minmax(0, 435fr) minmax(0, 75fr) minmax(0, 565fr) minmax(338px, 368fr);
+    grid-template-rows: minmax(0, 1.36fr) minmax(0, 1fr); grid-template-areas: 'uni core core side' 'chart chart pos side'; }
+  .side { display: grid; grid-area: side; gap: 10px; grid-template-rows: minmax(322px, 325fr) minmax(0, 150fr) minmax(0, 170fr); }
+  .side > * { grid-area: auto !important; }
 }
 
-@keyframes feed-in { from { background: rgb(34 207 230 / 0.16); } to { background: transparent; } }
+/* The positions panel is narrow: tighter cells, and no action column covering the status. */
+.tight :is(th, td) { padding-inline: 5px !important; }
+
+@keyframes feed-in { from { background: rgb(255 157 36 / 0.22); } to { background: transparent; } }
 .feed-in { animation: feed-in 1.6s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

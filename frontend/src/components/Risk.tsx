@@ -13,17 +13,22 @@ export const useRisk = () => usePoll<RiskData>('/risk/status', 3000)
 const COLOR: Record<string, string> = { SAFE: 'var(--color-up)', WARNING: 'var(--color-warn)', 'HIGH RISK': 'var(--color-down)', 'TRADING HALTED': 'var(--color-crit)', UNKNOWN: 'var(--color-dim)' }
 
 export const share = (u: number | null | undefined) => (u != null && u > 9.99 ? '>999%' : pct(u, 0))
-/** 240° arc: share of the most used limit. */
-function Gauge({ r }: { r: RiskState }) {
-  const L = 2 * Math.PI * 52 * (240 / 360), u = Math.min(1, r.usage), c = COLOR[r.state]
-  const arc = { cx: 64, cy: 64, r: 52, fill: 'none', strokeWidth: 7, strokeLinecap: 'round' as const, transform: 'rotate(150 64 64)' }
+/** The limits as short lines: name, value in use, limit. */
+export function limitRows(r: RiskData, held: number): [string, string, string][] {
+  const l = r.limits, x = r.exposure!, p = (v: number) => pct(v, 1)
+  return [['Loss today', p(x.daily_loss), p(l.max_daily_loss)], ['Drawdown', p(x.drawdown), p(l.max_drawdown)], ['Margin used', p(x.margin_pct), p(l.max_margin_utilisation)], ['Risk capacity', p(Math.max(0, l.max_portfolio_risk - x.open_risk_pct)), `${p(l.max_portfolio_risk)} of equity at risk in total`], ['Positions', `${held} of ${l.max_positions}`, String(l.max_positions)]]
+}
+const ARC = [['var(--color-up)', 0, 0.45], ['#b7d32a', 0.45, 0.6], ['var(--color-info)', 0.6, 0.8], ['var(--color-down)', 0.8, 1]] as const
+/** Share of the most used limit on a green to red scale. The needle and the number carry the value. */
+export function Gauge({ r, half }: { r: RiskState; half?: boolean }) {
+  const at = (k: number, d: number) => { const a = Math.PI * (1 - k); return `${70 + Math.cos(a) * d} ${70 - Math.sin(a) * d}` }, u = Math.min(1, r.usage)
   return (
-    <svg viewBox="0 0 128 104" className="h-32 shrink-0" role="img" aria-label={`Risk state ${r.state}, ${pct(r.usage, 0)} of the most used limit`}>
-      {Array.from({ length: 25 }, (_, i) => { const a = ((150 + i * 10) * Math.PI) / 180; return <line key={i} x1={64 + Math.cos(a) * 60} y1={64 + Math.sin(a) * 60} x2={64 + Math.cos(a) * (i % 6 ? 62 : 63.5)} y2={64 + Math.sin(a) * (i % 6 ? 62 : 63.5)} stroke="var(--color-edge)" strokeWidth="1" /> })}
-      <circle {...arc} stroke="var(--color-raised)" strokeDasharray={`${L} 999`} />
-      {u > 0.004 && <circle {...arc} stroke={c} strokeDasharray={`${L * u} 999`} style={{ transition: 'stroke-dasharray .5s, stroke .3s' }} />}
-      <text x="64" y="66" textAnchor="middle" fill="var(--color-ink)" style={{ font: '600 22px var(--font-mono)' }}>{share(r.usage)}</text>
-      <text x="64" y="80" textAnchor="middle" fill="var(--color-dim)" style={{ font: '9px var(--font-sans)' }}>limit used</text>
+    <svg viewBox="0 0 140 88" className={half ? 'h-[92px] w-[146px]' : 'h-32 w-52'} role="img" aria-label={`Risk state ${r.state}, ${share(r.usage)} of the most used limit`}>
+      {ARC.map(([c, a, b]) => <path key={a} d={`M${at(a + 0.006, 58)}A58 58 0 0 1 ${at(b - 0.006, 58)}`} fill="none" stroke={c} strokeWidth="13" opacity={u >= a ? 1 : 0.28} />)}
+      <path d={`M${at(u, 68)}L${at(u, 44)}`} stroke="var(--color-ink)" strokeWidth="3" />
+      <text x="70" y="60" textAnchor="middle" fill="var(--color-ink)" style={{ font: '600 24px var(--font-sans)' }}>{share(r.usage)}</text>
+      <text x="70" y="75" textAnchor="middle" fill="var(--color-soft)" style={{ font: '12px var(--font-sans)' }}>of risk limit</text>
+      <text data-risk={r.state} x="70" y="87" textAnchor="middle" fill={COLOR[r.state]} style={{ font: '600 11.5px var(--font-sans)' }}>{r.state}</text>
     </svg>
   )
 }
@@ -40,7 +45,6 @@ export function RiskMonitor({ style, className }: { style?: React.CSSProperties;
       <div className="flex items-center gap-3">
         <Gauge r={state} />
         <div className="min-w-0">
-          <div data-risk={state.state} className="head text-[17px]" style={{ color: COLOR[state.state] }}>{state.state}</div>
           <p className="text-soft">{r.entries_enabled ? (full ? <b role="alert" className="font-medium text-warn">No capacity left for new entries</b> : 'New entries allowed') : <b role="alert" className="font-medium text-warn">New entries blocked: {words(r.block_reason)}</b>}</p>
           <ul className="mt-1 space-y-0.5 text-[11px] text-soft">{state.reasons.slice(0, 3).map((w) => <li key={w}>{words(w)}</li>)}</ul>
         </div>

@@ -74,7 +74,7 @@ Rules, all in `frontend/src/three/layout.ts`:
 - **Latitude** is the rank of the correlation with BTC inside the sector: north is most correlated.
 - **Size** is `log10` of 24h turnover, normalised between 1M and 10B USDT.
 - **Height above the surface** is the setup score. Markets without a setup lie on the surface.
-- **Colour**: gold is one of the three best valid setups; amber is elevated risk (unstable, high volatility or no data); green and red are trend; blue is neutral.
+- **Colour**: gold is one of the three best valid setups; yellow is elevated risk (unstable, high volatility or no data); green and red are trend; grey is neutral, blue is being analyzed.
 - When fewer than half of the markets have a group, the view is labelled "Visual market universe" and position carries no meaning.
 
 Motion with meaning: a flash is an analysed market, a sweep is a running scan, a beam is a valid setup or a position, travelling light is an order. The slow rotation of globe and rings is decoration and stops with "reduced motion".

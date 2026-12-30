@@ -5,7 +5,7 @@ import { openSocket, type Link, type LinkStats } from './socket'
 import type { Account, Ev, Market, Position, Setup, Status } from './types'
 
 export type Filter = 'all' | 'long' | 'short' | 'setups' | 'top' | 'favorites' | 'positions' | 'bullish' | 'bearish' | 'risk'
-export type View = 'command' | 'markets' | 'positions' | 'ai' | 'risk' | 'performance' | 'journal' | 'lab'
+export type View = 'command' | 'markets' | 'positions' | 'ai' | 'risk' | 'performance' | 'journal' | 'lab' | 'universe' | 'activity' | 'settings'
 export type Quality = 'auto' | 'low' | 'medium' | 'high' | 'ultra' | 'off'
 
 interface State {
@@ -28,6 +28,7 @@ interface State {
   view: View
   days: number // reporting period, 0 = everything
   quality: Quality
+  autoLevel: 0 | 1 | 2 | 3 // 3D level chosen by the frame rate while quality is automatic
   select: (s: string | null) => void
   set: (p: Partial<State>) => void
 }
@@ -37,7 +38,7 @@ const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px
 
 export const useStore = create<State>()((set) => ({
   user: null, authChecked: false, conn: 'connecting', link: null, status: null, markets: new Map(), version: 0, setups: [], positions: [],
-  account: {}, events: [], selected: null, filter: 'all', query: '', group: false, favorites: saved('cc-favorites', []), view: 'command',
+  account: {}, events: [], selected: null, filter: 'all', query: '', group: false, favorites: saved('cc-favorites', []), view: 'command', autoLevel: 1,
   days: saved('cc-days', 7), quality: saved('cc-quality', phone ? 'low' : 'auto') as Quality,
   select: (selected) => set({ selected }),
   set: (p) => set(p),

@@ -19,7 +19,7 @@ docker compose up -d --build
 docker compose exec backend python -m app.cli preflight          # read-only checks
 docker compose exec backend python -m app.cli demo-smoke --yes   # opens and closes one minimum-size demo order
 ```
-Open http://127.0.0.1:8080, sign in, press **Start autonomous trading**.
+Open http://127.0.0.1:8080, sign in, press **Start trading**.
 
 Create the API key while your Bybit account is switched to *Demo Trading*, with contract order and position rights
 only. The bot refuses keys that can withdraw or transfer.

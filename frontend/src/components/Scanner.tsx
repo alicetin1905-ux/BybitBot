@@ -7,7 +7,7 @@ import { Empty, Section, SideTag } from './ui'
 const verdict = (s: Setup) => (s.ai?.status === 'ok' ? s.ai.decision : null)
 const STATE: Record<string, string> = { ordered: 'text-up', 'in position': 'text-up', analyzing: 'text-ai', valid: 'text-info', wait: 'text-warn' }
 
-export function Scanner({ style }: { style?: React.CSSProperties }) {
+export function Scanner({ style, className }: { style?: React.CSSProperties; className?: string }) {
   const { status, setups, select, selected, set } = useStore()
   const l = status?.lists ?? {}, p = status?.progress, share = p?.total ? p.analysed / p.total : 0
   const funnel: [string, number | undefined, string][] = [
@@ -16,7 +16,7 @@ export function Scanner({ style }: { style?: React.CSSProperties }) {
   const max = Math.max(1, l.discovered ?? 1), reasons = Object.entries(l.reject_reasons ?? {})
   const go = (f: 'long' | 'short' | 'top') => set({ filter: f, view: 'markets' })
   return (
-    <Section title="AI market scanner" icon={Radar} style={style} right={p?.running ? <span className="text-info">Scanning</span> : p?.finished ? `Last scan ${clock(p.finished * 1000)}, ${p.duration_s}s` : 'Waiting for the first scan'}>
+    <Section title="AI market scanner" icon={Radar} style={style} className={className} right={p?.running ? <span className="text-info">Scanning</span> : p?.finished ? <span data-tip={`The latest scan took ${p.duration_s} s`}>{clock(p.finished * 1000)}</span> : 'Waiting for the first scan'}>
       <div className="h-1.5 overflow-hidden rounded bg-raised" role="progressbar" aria-label="Scan progress" aria-valuenow={p?.analysed ?? 0} aria-valuemin={0} aria-valuemax={p?.total ?? 0}><div className={`h-full rounded transition-[width] ${p?.running ? 'bg-info' : 'bg-edge'}`} style={{ width: `${share * 100}%` }} /></div>
       <dl className="mt-3 space-y-1.5">{funnel.map(([k, n, tip]) => (
         <div key={k} tabIndex={0} data-tip={tip} className="grid grid-cols-[6.5rem_1fr_2.4rem] items-center gap-2"><dt className="text-soft">{k}</dt><dd className="h-1.5 rounded bg-raised"><span className="block h-full rounded bg-info/80" style={{ width: `${((n ?? 0) / max) * 100}%` }} /></dd><dd className="num text-right">{n ?? '–'}</dd></div>))}

@@ -17,7 +17,7 @@ exports.run = (body) => (async () => {
   }
   const h = {
     url, password, viewer, check, browser, page, login, errors,
-    tab: (p, t) => p.click(`nav button:text-is("${t}")`),
+    tab: (p, t) => p.click(`nav button:text-is("${{ Command: 'Dashboard', Markets: 'Market scanner', Positions: 'Portfolio', AI: 'AI intelligence', Journal: 'Trade journal' }[t] ?? t}")`),
     seen: (p, t, ms = 8000) => p.getByText(t).first().waitFor({ timeout: ms }).then(() => true, () => false),
     api: (p, path) => p.evaluate(async (x) => (await fetch('/api' + x)).json(), path),
     until: async (f, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = await f().catch(() => false); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 200)) } },

@@ -1,6 +1,7 @@
 import { Layers } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { base, dur, num, orderStatus, pct, price, signed, tone, usd, when } from '../lib/format'
+import { Coin } from '../art/Art'
 import { useStore } from '../lib/store'
 import type { Position, Verdict } from '../lib/types'
 import { PriceChart } from './Chart'
@@ -10,18 +11,19 @@ import { KV, Modal, Section, SideTag, State, Table, usePoll } from './ui'
 const age = (p: Position, now: number) => (p.opened_at ? dur((now - Date.parse(p.opened_at)) / 1000) : '–')
 const status = (p: Position) => (!p.managed ? 'not opened by the engine' : p.closing ? 'closing' : p.state !== 'OPEN' ? 'entry pending' : p.tp_done ? `${p.tp_done} of 3 targets` : 'open')
 
+/** Result relative to the margin of the position. */
 const gain = (p: Position) => (p.margin ? `${signed((p.upl / p.margin) * 100, 1)}%` : '–')
 const stop = (p: Position) => (p.stop ? price(p.stop) : <span className="text-warn">none</span>)
-const Two = ({ a, b }: { a: React.ReactNode; b: React.ReactNode }) => <td className="leading-4"><div>{a}</div><div className="text-[11px] text-soft">{b}</div></td>
+const Two = ({ a, b }: { a: React.ReactNode; b: React.ReactNode }) => <td className="leading-4"><div>{a}</div><div className="text-[12px] text-soft">{b}</div></td>
 
 export function PositionTable({ onClose, full }: { onClose?: (s: string) => void; full?: boolean }) {
   const { positions: ps, account, select, selected } = useStore()
   const [open, setOpen] = useState<string | null>(null), [now, setNow] = useState(Date.now())
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(i) }, [])
   const shown = ps.find((p) => p.symbol === open)
-  const head = full ? ['Market', 'PnL', 'PnL %', 'Entry', 'Mark', 'Size', 'Lev.', 'Margin', 'SL', 'Next TP', 'At risk', 'Share of equity', 'Age', 'Strategy', 'Status', ''] : ['Market', 'PnL', 'Entry / mark', 'SL / TP', 'Risk', '']
+  const head = full ? ['Market', 'PnL', 'PnL %', 'Entry', 'Mark', 'Size', 'Lev.', 'Margin', 'SL', 'Next TP', 'At risk', 'Share of equity', 'Age', 'Strategy', 'Status', ''] : ['Symbol', 'Direction', 'Entry', 'Current', 'PnL', 'Size', 'SL / TP', 'Status', '']
   return (
-    <>
+    <div className={full ? '' : 'tight'}>
       <Table head={head} empty={!ps.length && 'No open positions'}>
         {ps.map((p) => (
           <tr key={p.symbol} tabIndex={0} onClick={() => select(p.symbol)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) select(p.symbol) }} className={`cursor-pointer hover:bg-raised ${selected === p.symbol ? 'bg-raised' : ''}`}>
@@ -31,18 +33,19 @@ export function PositionTable({ onClose, full }: { onClose?: (s: string) => void
               <td>{stop(p)}</td><td>{price(p.targets?.[p.tp_done])}</td><td>{usd(p.risk)}</td><td>{pct(p.notional / (account.equity || 1), 0)}</td><td>{age(p, now)}</td><td className="font-sans">{p.strategy ?? '–'}</td>
               <td className={`font-sans ${p.managed ? 'text-soft' : 'text-warn'}`}>{status(p)}</td>
             </> : <>
-              <Two a={<span className="font-sans font-medium">{base(p.symbol)} <SideTag side={p.side} /></span>} b={`${usd(p.notional, 0)} at ${num(p.leverage, 1)}x`} />
-              <Two a={<span className={tone(p.upl)}>{signed(p.upl)}</span>} b={<span className={tone(p.upl)}>{gain(p)}</span>} />
-              <Two a={price(p.entry)} b={price(p.mark)} /><Two a={stop(p)} b={price(p.targets?.[p.tp_done])} />
-              <Two a={usd(p.risk)} b={<span className={`font-sans ${p.managed ? '' : 'text-warn'}`}>{status(p)}, {age(p, now)}</span>} />
+              <td><span className="flex items-center gap-2 font-medium"><Coin name={base(p.symbol)} />{base(p.symbol)}</span></td><td className={`font-medium ${p.side === 'LONG' ? 'text-up' : 'text-down'}`}>{p.side}</td>
+              <td>{price(p.entry)}</td><td>{price(p.mark)}</td>
+              <Two a={<span className={tone(p.upl)}>{gain(p)}</span>} b={<span className={tone(p.upl)}>{signed(p.upl)}</span>} />
+              <Two a={usd(p.notional, 0)} b={`${num(p.leverage, 1)}x, risk ${usd(p.risk, 0)}`} /><Two a={stop(p)} b={price(p.targets?.[p.tp_done])} />
+              <td data-tip={`${status(p)}, ${age(p, now)}`}><span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold text-bg ${p.closing || p.state !== 'OPEN' || !p.managed ? 'bg-warn' : 'bg-up'}`}>{p.closing ? 'CLOSING' : p.state !== 'OPEN' ? 'PENDING' : p.managed ? 'OPEN' : 'FOREIGN'}</span></td>
             </>}
-            <td className={`sticky right-0 bg-panel font-sans ${full ? 'space-x-1' : '[&>button]:my-0.5 [&>button]:block [&>button]:w-full'}`}><button onClick={(e) => { e.stopPropagation(); setOpen(p.symbol) }} className="chip hover:text-ink">Details</button>
+            <td className={`sticky right-0 bg-panel font-sans ${full ? 'space-x-1' : '[&>button]:!px-1.5 [&>button]:!py-0.5 space-x-1'}`}><button onClick={(e) => { e.stopPropagation(); setOpen(p.symbol) }} className="chip hover:text-ink">Details</button>
               {onClose && p.managed && p.state === 'OPEN' && <button disabled={p.closing} onClick={(e) => { e.stopPropagation(); onClose(p.symbol) }} className="chip border-down/50 text-down hover:bg-down/15 disabled:opacity-50">Close</button>}</td>
           </tr>))}
       </Table>
       {shown && <Detail p={shown} onDismiss={() => setOpen(null)} onClose={onClose} />}
       {open && !shown && <Modal title={`${base(open)} is closed`} onClose={() => setOpen(null)}><p className="text-soft">The exchange no longer reports this position. Its result is in the trade journal.</p></Modal>}
-    </>
+    </div>
   )
 }
 
@@ -76,5 +79,5 @@ export const OrderTable = ({ rows, market }: { rows: any[]; market?: boolean }) 
 
 export function Positions({ onClose, style }: { onClose?: (s: string) => void; style?: React.CSSProperties }) {
   const { positions, set } = useStore()
-  return <Section title={`Open positions (${positions.length})`} icon={Layers} style={style} body="" right={<button className="text-soft hover:text-ink" onClick={() => set({ view: 'positions' })}>All details</button>}><PositionTable onClose={onClose} /></Section>
+  return <Section title={`Open positions (${positions.length})`} icon={Layers} style={style} body="" right={<button className="text-gold hover:text-ink" onClick={() => set({ view: 'positions' })}>All details</button>}><PositionTable onClose={onClose} /></Section>
 }

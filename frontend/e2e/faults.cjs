@@ -13,15 +13,16 @@ run(async ({ url, viewer, check, browser, page, login, tab, seen, api, until, qu
   })
   await login(p)
   check('3D off: everything else works', (await p.locator('canvas').count()) < 20 && await seen(p, 'The 3D view is off') && await p.locator('[data-kpi="Equity"]').isVisible() && (await p.locator('[data-agent]').count()) === 7)
-  const dead = () => p.locator('button:has-text("Pause new entries")').isDisabled(), dim = () => p.locator('.stale').count()
-  check('live link: commands available, values not dimmed', !(await p.locator('button:has-text("Cancel all orders")').isDisabled()) && !(await dim()))
+  const dead = () => p.locator('button:has-text("Pause trading")').isDisabled(), dim = () => p.locator('.stale').count()
+  check('live link: commands available, values not dimmed', !(await p.locator('button:has-text("Cancel orders")').isDisabled()) && !(await dim()))
 
   const env = (type, x) => JSON.stringify({ type, seq: seq + 1, ts: Date.now() / 1000, boot, ...x })
   const before = await p.locator('[data-kpi="Equity"]').textContent()
   up.send('not json'); up.send(env('positions', { positions: 'x', account: { equity: 1 } })); up.send(env('markets', { rows: [{ symbol: 'BTCUSDT', price: 'NaN' }] }))
   await p.waitForTimeout(2600); const after = await p.locator('[data-kpi="Equity"]').textContent()
-  check('invalid messages are dropped', Math.abs(parseFloat(after.replace(',', '')) - parseFloat(before.replace(',', ''))) < 5 && /3 invalid/.test(await p.locator('[data-tip*="invalid"]').first().getAttribute('data-tip')), after)
+  check('invalid messages are dropped', Math.abs(parseFloat(after.replace(',', '')) - parseFloat(before.replace(',', ''))) < 5 && await (async () => { await tab(p, 'Settings'); const v = await p.locator('section[aria-label=Connection] dl').innerText(); return /\b3$/m.test(v.match(/invalid\s+(.+)/)?.[1] ?? '') })(), after)
   const id = 'e2e-1', ev = { id, ts: Date.now() / 1000, kind: 'system', level: 'info', message: 'duplicate check', data: {} }
+  await tab(p, 'Activity')
   let reload = 0; p.on('request', (r) => { if (r.url().endsWith('/market/scanner')) reload++ })
   up.send(env('event', { event: ev })); up.send(env('event', { event: ev })); await p.waitForTimeout(600)
   check('a repeated event is shown once', (await p.locator(`[data-event="${id}"]`).count()) === 1)
@@ -29,17 +30,17 @@ run(async ({ url, viewer, check, browser, page, login, tab, seen, api, until, qu
   check('missed messages trigger a reload', await until(async () => reload > 0, 4000))
 
   // The jump above makes later numbers look old, so start from a clean connection.
-  await p.reload(); await p.waitForSelector('[data-kpi]'); await p.waitForTimeout(2500)
+  await tab(p, 'Command'); await p.reload(); await p.waitForSelector('[data-kpi]'); await p.waitForTimeout(2500)
   mode = 'silent'; check('silent backend: values are marked stale', await seen(p, 'The backend has gone silent.', 9000) && (await dim()) > 0 && await dead())
   check('stale: no status light claims health', await p.evaluate(() => [...document.querySelectorAll('[aria-label="System status"] [data-level]')].every((x) => x.dataset.level !== 'ok')))
   mode = 'pass'; check('stale: recovers with data', await until(async () => !(await dim()), 8000))
   mode = 'down'; up.close(); check('lost link is announced, commands are off', await seen(p, 'Connection to the backend lost.', 6000) && await dead())
-  check('emergency stop stays available', !(await p.locator('header button:has-text("Emergency stop")').isDisabled()))
+  check('emergency stop stays available', !(await p.locator('footer button:has-text("Emergency stop")').isDisabled()))
   await p.waitForTimeout(1500); mode = 'pass'; check('lost link: reconnects by itself', await until(async () => !(await dim()), 20000))
 
   // Rejected and lost commands must not look like success.
   await p.route('**/api/orders/cancel-all', (r) => r.fulfill({ status: 409, json: { detail: 'test refusal' } }))
-  const cancel = async () => { await p.click('footer button:has-text("Cancel all orders")'); await p.click('dialog button:has-text("Cancel all orders")') }
+  const cancel = async () => { await p.click('footer button:has-text("Cancel orders")'); await p.click('dialog button:has-text("Cancel orders")') }
   await cancel(); check('refused command shows the reason', await seen(p, 'test refusal') && !(await p.getByText('All orders are cancelled').count()))
   await p.unroute('**/api/orders/cancel-all'); await p.route('**/api/orders/cancel-all', (r) => r.abort()); await p.waitForTimeout(300)
   await cancel(); check('lost command is reported as unknown', await seen(p, 'outcome unknown')); await p.unroute('**/api/orders/cancel-all')
@@ -47,7 +48,7 @@ run(async ({ url, viewer, check, browser, page, login, tab, seen, api, until, qu
   await p.route('**/api/system/emergency-stop', (r) => r.fulfill({ json: { ok: true } }))
   await p.route('**/api/system/status', async (r) => { const x = await r.fetch(), j = await x.json(); await r.fulfill({ json: { ...j, kill: ['emergency'], mode: 'STOPPED' } }) })
   await p.route('**/api/positions', (r) => r.fulfill({ json: [{ symbol: 'BTCUSDT', managed: true, state: 'OPEN', side: 'LONG', qty: 1, entry: 1, mark: 1, upl: 0, notional: 1, targets: [], tp_done: 0 }] }))
-  await p.click('header button:has-text("Emergency stop")'); await p.click('dialog button:has-text("Emergency stop")')
+  await p.click('footer button:has-text("Emergency stop")'); await p.click('dialog button:has-text("Emergency stop")')
   check('emergency stop with an open position is not called closed', await seen(p, 'accepted, but not in effect') && !(await p.getByText('No open positions, confirmed').count()))
   await p.unrouteAll({ behavior: 'ignoreErrors' })
 
@@ -64,7 +65,7 @@ run(async ({ url, viewer, check, browser, page, login, tab, seen, api, until, qu
   await tab(z, 'Journal'); check('empty journal', await seen(z, 'No closed trades yet'))
 
   const v = await page(b); await quality(v, 'off'); await login(v, 'viewer', viewer)
-  check('viewer sees no trading controls', (await v.locator('button:has-text("Emergency stop"), button:has-text("Pause new entries"), button:has-text("Close all positions")').count()) === 0)
+  check('viewer sees no trading controls', (await v.locator('button:has-text("Emergency stop"), button:has-text("Pause trading"), button:has-text("Close all")').count()) === 0)
   const call = (path, h = {}) => v.evaluate(async ([x, y]) => (await fetch('/api' + x, { method: 'POST', headers: { 'content-type': 'application/json', ...y }, body: '{}' })).status, [path, h])
   check('server refuses viewer commands', (await Promise.all(['/system/pause', '/system/emergency-stop', '/positions/close-all', '/orders/cancel-all'].map((x) => call(x, { 'x-requested-with': 'command-center' })))).every((x) => x === 403))
   check('server refuses commands without the request header', (await call('/system/pause')) === 403)

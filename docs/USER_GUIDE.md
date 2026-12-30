@@ -1,36 +1,47 @@
 # User guide
 
 ## Status bar
-Eight lights, each with a symbol and a word: account, API, WebSocket, market data, AI engine, execution, trading and
-emergency. Hover for details. Green works, amber is degraded, red has failed, grey is off or unknown. The first light says
-**Bybit Demo** (verified or not), **Paper** or **Simulator**. **Emergency stop** is always there, even without a live link.
+Six lights, each with a symbol and a word: account, API, WebSocket, market data, AI engine and execution. Hover for details. Green works, amber is degraded, red has failed, grey is off or unknown. The first light says
+**Bybit Demo** (verified or not), **Paper** or **Simulator**. **System status** at the bottom left sums them up and adds
+whether trading runs, is paused or halted. **Emergency stop** at the bottom right is always there, even without a live link.
 
 If the connection drops, a banner says so, all values are dimmed and commands are disabled. The engine keeps running.
 
 ## Controls
 | Control | Effect |
 |---|---|
-| Start autonomous trading | Allows new entries. Refused until the demo account is verified |
-| Pause new entries | No new positions. Open ones stay managed |
+| Start trading | Allows new entries. Refused until the demo account is verified |
+| Pause trading | No new positions. Open ones stay managed |
 | Resume trading | After a pause or a kill switch. Some kill switches need your acknowledgement |
 | Stop trading | No new entries until you press Start. Stops and targets stay active |
-| Close all positions | Market close of **every** position on the account, checked at the exchange. Pauses new entries |
-| Cancel all orders | Cancels entries and targets. Stop losses stay; missing targets are placed again for managed positions |
+| Close all | Market close of **every** position on the account, checked at the exchange. Pauses new entries |
+| Cancel orders | Cancels entries and targets. Stop losses stay; missing targets are placed again for managed positions |
 | Emergency stop | Blocks trading, cancels entries, closes everything. Resuming needs an acknowledgement |
 
 After each command the dashboard reads the state again. It reports success only if the result is there; otherwise it says
 "accepted, but not in effect" or "outcome unknown". On phones, press **All controls**. The `viewer` login sees everything and
 can change nothing.
 
-## Command view
-The market globe in the centre shows every scanned market. The coin in the middle is the engine; its glow is the current state.
+## Dashboard
+- **Top row**: balance, daily PnL, win rate, profit factor, largest drawdown and exposure. All twelve figures are under Portfolio.
+- **Market universe**: the globe and how many markets trend up, trend down, are being analyzed, are neutral or carry elevated
+  risk. Press a line to highlight those markets. These are trends, **not** trade setups; setups are counted above them.
+- **Coin**: the colour of the light and the words below it are the state the engine reports. Around it are six markets: open
+  positions first, then the best setups, then the largest markets. Click one to select it.
+- **AI intelligence**: a tick for each analyst that answered and an arrow for its view, the final decision, and the confidence
+  the model states, which is not calibrated.
+- **Risk monitor, performance, chart, open positions**. The arrows icon opens the full view. The buttons left of the chart
+  switch volume, EMA, VWAP, RSI, MACD and ATR.
 
+The city, the hooded figure, the brain and all slow movement are decoration.
+
+## 3D universe
 | On the globe | Meaning |
 |---|---|
 | Gold | One of the three best setups |
-| Green, red, blue | Up trend or long, down trend or short, neutral |
-| Amber | Elevated risk: unstable, very volatile, or data missing |
-| Purple | Being analyzed by the AI now |
+| Green, red, grey | Up trend or long, down trend or short, neutral |
+| Yellow | Elevated risk: unstable, very volatile, or data missing |
+| Blue | Being analyzed by the AI now |
 | Size | 24h turnover |
 | Height above the surface | Setup score |
 | Sector, and north to south | Correlation group, and correlation with BTC |
@@ -42,19 +53,18 @@ The slow rotation is decoration. Drag to rotate, scroll to zoom, right-drag to p
 follow. **Factors** arranges markets by volatility, momentum and relative strength; **Portfolio** shows positions as columns.
 Quality is automatic, or low, medium, high, ultra, or off. Everything works without 3D.
 
-Around it: key figures with a period, scanner, AI intelligence, live activity, chart (EMA, VWAP, RSI, MACD, ATR, entry, stop,
-targets, trades), open positions and the risk monitor.
-
 The score from 0 to 100 ranks setups. Like the AI confidence, it is **not** a probability of profit.
 
 ## Other views
-- **Markets**: all contracts; search, sort, favorites, filters for side, volume and risk. Click for details.
-- **Positions**: every value per position, with plan, fills and orders under **Details**.
-- **AI**: each decision with every analyst's view.
+- **Market scanner**: all contracts; search, sort, favorites, filters for side, volume and risk. Click for details.
+- **Portfolio**: all key figures and every value per position, with plan, fills and orders under **Details**.
+- **AI intelligence**: each decision with every analyst's view.
 - **Risk**: use of each limit, kill switches, risk events. Limits change only in the server's `.env`.
 - **Performance**: results per period. Sharpe appears from 30 recorded days, the confidence interval from 20 trades.
-- **Journal**: closed trades with chart, costs, reasons for entry and exit, and AI review.
-- **Strategy lab**: backtest, paper and demo results side by side, never merged. Start studies here.
+- **Trade journal**: closed trades with chart, costs, reasons for entry and exit, and AI review.
+- **Strategy lab**: backtest, paper and demo results side by side, never merged. Backtests start here.
+- **Activity**: every event, with a filter.
+- **Settings**: 3D quality, reporting period, connection figures. Trading limits are shown, not changed.
 
 ## How a trade happens
 1. When a candle closes, all markets are scanned for five strategies (three are enabled).

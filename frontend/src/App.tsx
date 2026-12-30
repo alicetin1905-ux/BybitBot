@@ -1,17 +1,16 @@
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { Box } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { ChartPanel } from './components/Chart'
 import { Dock, useActions, type Notice } from './components/Controls'
 import { Feed, label } from './components/Feed'
 import { Inspector } from './components/Inspector'
-import { Intelligence } from './components/Intelligence'
-import { Kpis } from './components/Kpis'
+import { Kpis, KpiStrip } from './components/Kpis'
 import { Login } from './components/Login'
 import { MarketTable } from './components/MarketTable'
 import { Nav } from './components/Nav'
 import { Positions } from './components/Positions'
-import { RiskMonitor } from './components/Risk'
+import { AiPanel, CoreStage, PerformancePanel, RiskPanel, UniversePanel } from './components/Panels'
 import { Scanner } from './components/Scanner'
 import { StatusBar } from './components/StatusBar'
 import { Tips } from './components/ui'
@@ -19,7 +18,7 @@ import { get, post, type ApiError } from './lib/api'
 import { base, dur, signed, tone, words } from './lib/format'
 import { connect, onEvent, useStore } from './lib/store'
 import type { Ev } from './lib/types'
-import { AiView, JournalView, LabView, PerformanceView, PositionsView, RiskView } from './views/views'
+import { AiView, SettingsView, JournalView, LabView, PerformanceView, PositionsView, RiskView } from './views/views'
 
 const Scene = lazy(() => import('./three/Scene'))
 type Toast = { id: number; node: React.ReactNode; bad?: boolean }
@@ -48,9 +47,11 @@ function LinkBanner() {
   return <p role="alert" className="bg-warn px-3 py-1 text-center font-medium text-bg">{conn === 'stale' ? 'The backend has gone silent.' : 'Connection to the backend lost.'} Values below are not current. The engine keeps running on its own. {conn === 'offline' && (wait ? `Next attempt in ${wait} s.` : 'Reconnecting…')}</p>
 }
 
+const WIDE = matchMedia('(min-width: 1024px)')
+const useWide = () => useSyncExternalStore((f) => { WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, () => WIDE.matches)
 function Dashboard({ operator }: { operator: boolean }) {
   const [toasts, setToasts] = useState<Toast[]>([])
-  const { conn, view, selected, set } = useStore()
+  const { conn, view, selected, set } = useStore(), wide = useWide()
   const push = useCallback((node: React.ReactNode, bad = false, ms = 7000) => {
     const id = ++ids
     setToasts((t) => [...t.slice(-3), { id, node, bad }])
@@ -62,23 +63,24 @@ function Dashboard({ operator }: { operator: boolean }) {
   const close = operator && conn === 'live' ? actions.closeOne : undefined
   return (
     <div className="flex h-full flex-col">
-      <StatusBar actions={actions} operator={operator} onLogout={async () => { await post('/auth/logout').catch(() => {}); set({ user: null }) }} />
+      <StatusBar onLogout={async () => { await post('/auth/logout').catch(() => {}); set({ user: null }) }} />
       <LinkBanner />
+      {view === 'command' && wide && <KpiStrip />}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <Nav />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-          {(view === 'command' || view === 'positions') && <Kpis />}
+          {view === 'command' ? !wide && <KpiStrip /> : view === 'positions' && <Kpis />}
           <div className={`min-h-0 flex-1 ${conn === 'live' ? '' : 'stale'}`}>
             {view === 'command' ? <Command onClose={close} /> : view === 'markets' ? (
-              <div className="flex h-full gap-2 p-2"><div className="surface min-w-0 flex-1 overflow-hidden"><MarketTable /></div>{selected && <aside aria-label="Selected market" className="surface max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:rounded-none max-lg:bg-panel lg:w-[26rem] overflow-auto"><Inspector /></aside>}</div>
-            ) : view === 'positions' ? <PositionsView onClose={close} /> : view === 'ai' ? <AiView /> : view === 'risk' ? <RiskView /> : view === 'performance' ? <PerformanceView /> : view === 'journal' ? <JournalView /> : <LabView operator={operator} />}
+              <div className="flex h-full gap-2.5 p-2"><Scanner style={{}} className="w-80 shrink-0 max-xl:hidden" /><div className="surface min-w-0 flex-1 overflow-hidden p-1.5"><MarketTable /></div>{selected && <aside aria-label="Selected market" className="surface max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:rounded-none max-lg:bg-panel lg:w-[26rem] overflow-auto"><Inspector /></aside>}</div>
+            ) : view === 'positions' ? <PositionsView onClose={close} /> : view === 'ai' ? <AiView /> : view === 'risk' ? <RiskView /> : view === 'performance' ? <PerformanceView /> : view === 'journal' ? <JournalView /> : view === 'universe' ? <UniverseView /> : view === 'activity' ? <div className="h-full p-2"><Feed className="h-full" limit={400} /></div> : view === 'settings' ? <SettingsView /> : <LabView operator={operator} />}
           </div>
         </main>
       </div>
       <Dock actions={actions} operator={operator} />
       {actions.dialog}
-      <div aria-live="polite" className="pointer-events-none fixed right-3 bottom-20 z-50 flex w-80 max-w-[92vw] flex-col gap-2">
-        <AnimatePresence>{toasts.map((t) => <motion.div key={t.id} layout initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={`pointer-events-auto rounded-lg border bg-raised p-3 shadow-xl ${t.bad ? 'border-warn' : 'border-edge'}`}>{t.node}</motion.div>)}</AnimatePresence>
+      <div aria-live="polite" className="pointer-events-none fixed right-3 bottom-24 z-50 flex w-88 max-w-[92vw] flex-col gap-2">
+        <AnimatePresence>{toasts.map((t) => <motion.div key={t.id} layout initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={`pointer-events-auto rounded border bg-raised p-3 shadow-xl ${t.bad ? 'border-warn' : 'border-edge'}`}>{t.node}</motion.div>)}</AnimatePresence>
       </div>
     </div>
   )
@@ -93,17 +95,20 @@ function toast(e: Ev): React.ReactNode {
   return null
 }
 
-const Loading = () => <div className="grid h-full place-items-center text-soft">Loading the 3D view…</div>
 const area = (a: string) => ({ gridArea: a })
 function Command({ onClose }: { onClose?: (s: string) => void }) {
-  const { quality, set } = useStore()
   return (
     <div className="command">
-      <section aria-label="AI core" style={area('core')} className={`surface relative overflow-hidden ${quality === 'off' ? 'min-h-24' : 'min-h-[340px] sm:min-h-[420px] xl:min-h-0'}`}>
-        {quality === 'off' ? <div className="grid h-full place-items-center p-6 text-center text-soft"><div>The 3D view is off. Every figure and control is available without it.<br /><button onClick={() => set({ quality: 'auto' })} className="chip mt-3 inline-flex items-center gap-1.5 !py-1.5 hover:text-ink"><Box size={14} />Turn on the 3D view</button></div></div>
-          : <Suspense fallback={<Loading />}><Scene /></Suspense>}
-      </section>
-      <Scanner style={area('scan')} /><Intelligence style={area('ai')} /><ChartPanel style={area('chart')} /><Positions style={area('pos')} onClose={onClose} /><RiskMonitor style={area('risk')} /><Feed style={area('feed')} />
+      <UniversePanel style={area('uni')} /><CoreStage style={area('core')} /><ChartPanel style={area('chart')} /><Positions style={area('pos')} onClose={onClose} />
+      <div className="side"><AiPanel style={area('ai')} /><RiskPanel style={area('risk')} /><PerformancePanel style={area('perf')} /></div>
     </div>
   )
+}
+const Loading = () => <div className="grid h-full place-items-center text-soft">Loading the 3D view…</div>
+function UniverseView() {
+  const { quality, set } = useStore()
+  return <div className="h-full p-2"><section aria-label="3D universe" className="relative h-full min-h-[460px] overflow-hidden surface">
+    {quality === 'off' ? <div className="grid h-full place-items-center p-6 text-center text-soft"><div>The 3D view is off. Every figure and control is available without it.<br /><button onClick={() => set({ quality: 'auto' })} className="mt-3 inline-flex items-center gap-1.5 chip !py-1.5 hover:text-ink"><Box size={14} />Turn on the 3D view</button></div></div>
+      : <Suspense fallback={<Loading />}><Scene /></Suspense>}
+  </section></div>
 }

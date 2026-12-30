@@ -1,17 +1,16 @@
-import { CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time } from 'lightweight-charts'
-import { ChartCandlestick } from 'lucide-react'
+import { AreaSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time } from 'lightweight-charts'
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../lib/api'
 import { base, price as fmt, spct, TF, tone } from '../lib/format'
 import { useStore } from '../lib/store'
 import type { Trade } from '../lib/types'
-import { Section } from './ui'
+import { Coin } from '../art/Art'
 
-const UP = '#1fc98b', DOWN = '#f2555c'
+const UP = '#22e04e', DOWN = '#ff4a3d'
 const THEME = {
-  layout: { background: { color: 'transparent' }, textColor: '#a3b1c2', fontSize: 11, fontFamily: "'JetBrains Mono Variable', monospace", attributionLogo: true, panes: { separatorColor: '#1c2736', separatorHoverColor: '#37485f' } },
-  grid: { vertLines: { color: '#111a27' }, horzLines: { color: '#111a27' } },
-  rightPriceScale: { borderColor: '#1c2736' }, timeScale: { borderColor: '#1c2736', timeVisible: true }, crosshair: { mode: 0 },
+  layout: { background: { color: 'transparent' }, textColor: '#c8bbab', fontSize: 12, fontFamily: "'Roboto Condensed Variable', sans-serif", attributionLogo: true, panes: { separatorColor: '#3a2611', separatorHoverColor: '#87500f' } },
+  grid: { vertLines: { color: '#1d140b' }, horzLines: { color: '#1d140b' } },
+  rightPriceScale: { borderColor: '#3a2611' }, timeScale: { borderColor: '#3a2611', timeVisible: true }, crosshair: { mode: 0 },
 } as const
 type Ind = 'ema20' | 'ema50' | 'vwap' | 'atr' | 'rsi' | 'macd' | 'macd_signal' | 'macd_hist'
 interface Candles { candles: number[][]; indicators: Record<Ind, (number | null)[]>; source: string }
@@ -22,13 +21,16 @@ type Study = keyof typeof STUDIES | 'volume'
 const NAMES: [Study, string][] = [['volume', 'Volume'], ['ema', 'EMA'], ['vwap', 'VWAP'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR']]
 interface Levels { entry: number | null; entryName: string; stop: number | null; targets: number[] | null; done: number; exit?: number; solid: boolean }
 
-export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: string; trade?: Trade & { position?: any }; fill?: boolean; height?: number }) {
+/** Timeframe and studies the user picked. They stay when the chart moves to another market. */
+const chosen: { tf?: string; on: Study[] } = { on: ['volume', 'ema'] }
+export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol: string; trade?: Trade & { position?: any }; fill?: boolean; /** Title at the left of the timeframes; the studies then move beside the chart. */ head?: React.ReactNode; height?: number }) {
   const box = useRef<HTMLDivElement>(null)
   const ref = useRef<{ c: IChartApi; k: ISeriesApi<'Candlestick'>; s: Map<string, ISeriesApi<any>>; m: ISeriesMarkersPluginApi<Time>; lines: IPriceLine[] } | null>(null)
   const last = useRef<Candles | null>(null)
   const baseTf = useStore((s) => s.status?.base_tf) ?? '60'
-  const [tf, setTf] = useState(() => (trade ? fit(trade) : baseTf)), [error, setError] = useState(''), [ready, setReady] = useState(false)
-  const [on, setOn] = useState<Study[]>(['volume', 'ema'])
+  const [tf, setTf] = useState(() => (trade ? fit(trade) : (chosen.tf ?? baseTf))), [error, setError] = useState(''), [ready, setReady] = useState(false)
+  const [on, setOn] = useState<Study[]>(chosen.on)
+  const pickTf = (k: string) => { setTf(k); if (!trade) chosen.tf = k }, pickOn = (v: Study[]) => { setOn(v); if (!trade) chosen.on = v }
   const [hover, setHover] = useState<number[] | null>(null)
   const pos = useStore((s) => (trade ? undefined : s.positions.find((p) => p.symbol === symbol))), setup = useStore((s) => (trade ? undefined : s.setups.find((x) => x.symbol === symbol)))
 
@@ -64,7 +66,7 @@ export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: stri
       if (!on.includes(st)) continue
       const p = st === 'ema' || st === 'vwap' ? 0 : ++pane
       for (const id of ids) x.s.set(id, id === 'macd_hist' ? x.c.addSeries(HistogramSeries, quiet, p) : x.c.addSeries(LineSeries, { ...quiet, color: LINES[id]![0], lineWidth: 1, crosshairMarkerVisible: false, lastValueVisible: p > 0 }, p))
-      if (st === 'rsi') for (const v of [30, 70]) x.s.get('rsi')!.createPriceLine({ price: v, color: '#37485f', lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' })
+      if (st === 'rsi') for (const v of [30, 70]) x.s.get('rsi')!.createPriceLine({ price: v, color: '#87500f', lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' })
     }
     x.c.panes().forEach((p, i) => p.setStretchFactor(i ? 1 : 3.2))
     precision(x, last.current)
@@ -85,10 +87,10 @@ export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: stri
         const start = d.candles[0]?.[0] ?? 0, step = STEP[tf]
         const at = (iso: string) => ((start + Math.floor((Date.parse(iso) - start) / step) * step) / 1000) as Time
         const mk: SeriesMarker<Time>[] = trades.filter((q) => Date.parse(q.opened_at) > start).flatMap((q) => [
-          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#e9f0f7', text: `${q.side.toLowerCase()} entry` },
+          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#faf5ee', text: `${q.side.toLowerCase()} entry` },
           { time: at(q.closed_at), position: 'inBar', shape: 'circle', color: q.net_pnl >= 0 ? UP : DOWN, text: `exit ${q.r_multiple >= 0 ? '+' : ''}${q.r_multiple.toFixed(1)}R` }])
         const p = useStore.getState().positions.find((y) => y.symbol === symbol)
-        if (!trade && p?.opened_at && Date.parse(p.opened_at) > start) mk.push({ time: at(p.opened_at), position: p.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: p.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#d9ae55', text: '' })
+        if (!trade && p?.opened_at && Date.parse(p.opened_at) > start) mk.push({ time: at(p.opened_at), position: p.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: p.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#ffb64d', text: '' })
         x.m.setMarkers(mk.sort((a, b) => (a.time as number) - (b.time as number)))
         if (first) { x.c.timeScale().setVisibleLogicalRange({ from: d.candles.length - (trade ? 200 : 110), to: d.candles.length + 4 }); first = false }
         setError(d.source === 'cache' ? 'The exchange did not answer. These are stored candles.' : ''); setReady(true)
@@ -101,7 +103,7 @@ export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: stri
 
   const plan = trade?.position?.plan
   const levels: Levels | null = trade ? { entry: trade.entry, entryName: 'Entry', stop: trade.position?.initial_stop ?? null, targets: plan?.targets ?? null, done: 0, exit: trade.exit, solid: true }
-    : pos ? { entry: pos.entry, entryName: pos.state === 'OPEN' ? 'Average entry' : 'Entry order', stop: pos.stop, targets: pos.targets, done: pos.tp_done, solid: pos.state === 'OPEN' }
+    : pos ? { entry: pos.entry, entryName: pos.state === 'OPEN' ? 'Entry' : 'Entry order', stop: pos.stop, targets: pos.targets, done: pos.tp_done, solid: pos.state === 'OPEN' }
       : setup ? { entry: setup.entry, entryName: 'Planned entry', stop: setup.stop, targets: setup.targets, done: 0, solid: false } : null
   const key = JSON.stringify(levels)
   useEffect(() => {
@@ -110,17 +112,20 @@ export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: stri
     x.lines.forEach((l) => x.k.removePriceLine(l)); x.lines = []
     if (!levels) return
     const add = (p: number | null | undefined, color: string, title: string) => { if (p) x.lines.push(x.k.createPriceLine({ price: p, color, title, lineWidth: 1, lineStyle: levels.solid ? 0 : 2, axisLabelVisible: true })) }
-    add(levels.entry, '#e9f0f7', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#d9ae55', 'Exit')
+    add(levels.entry, '#faf5ee', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#ffb64d', 'Exit')
     levels.targets?.forEach((t, i) => { if (i >= levels.done) add(t, UP, `TP${i + 1}`) })
   }, [key, symbol])
 
+  const studies = <div role="group" aria-label="Studies" className={head ? 'flex shrink-0 flex-col justify-center gap-1' : 'flex'}>{NAMES.map(([k, n]) => <button key={k} aria-pressed={on.includes(k)} onClick={() => pickOn(on.includes(k) ? on.filter((y) => y !== k) : [...on, k])} className={`rounded px-1.5 py-0.5 text-[12px] ${head ? 'border' : ''} ${on.includes(k) ? 'border-edge bg-raised text-gold' : 'border-line text-dim hover:text-ink'}`}>{n}</button>)}</div>
   const legend = on.flatMap((s) => (s === 'volume' ? [] : STUDIES[s])).filter((i) => LINES[i])
   return (
     <div className={fill ? 'flex h-full flex-col' : ''}>
-      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-        <div role="group" aria-label="Timeframe" className="flex">{Object.entries(TF).map(([k, n]) => <button key={k} aria-pressed={tf === k} onClick={() => setTf(k)} className={`rounded px-1.5 py-0.5 ${tf === k ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{n}</button>)}</div>
-        <div role="group" aria-label="Studies" className="flex">{NAMES.map(([k, n]) => <button key={k} aria-pressed={on.includes(k)} onClick={() => setOn(on.includes(k) ? on.filter((y) => y !== k) : [...on, k])} className={`rounded px-1.5 py-0.5 ${on.includes(k) ? 'text-info' : 'text-dim hover:text-ink'}`}>{n}</button>)}</div>
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        {head}
+        <div role="group" aria-label="Timeframe" className={`flex ${head ? 'ml-auto' : ''}`}>{Object.entries(TF).map(([k, n]) => <button key={k} aria-pressed={tf === k} onClick={() => pickTf(k)} className={`rounded px-1.5 py-0.5 ${tf === k ? 'bg-raised text-gold shadow-[inset_0_0_0_1px_var(--color-info)]' : 'text-soft hover:text-ink'}`}>{n}</button>)}</div>
+        {!head && studies}
       </div>
+      <div className={fill ? 'flex min-h-0 flex-1 gap-2' : ''}>{head && studies}
       <div className={`relative ${fill ? 'min-h-0 flex-1' : ''}`} style={fill ? undefined : { height }}>
         <div ref={box} className="absolute inset-0" role="img" aria-label={`${symbol} candlestick chart, ${TF[tf]}`} />
         <div className="num pointer-events-none absolute top-1 left-1 z-10 flex flex-wrap gap-x-3 text-[10px] text-soft">
@@ -128,7 +133,7 @@ export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: stri
           {legend.map((i) => <span key={i}><i className="mr-1 inline-block h-0.5 w-3 align-middle" style={{ background: LINES[i]![0] }} />{LINES[i]![1]}</span>)}
         </div>
         {!ready && <div className="absolute inset-0 grid place-items-center text-soft">Loading candles…</div>}
-      </div>
+      </div></div>
       {error && <p role="alert" className="mt-1 text-[11px] text-warn">{error}</p>}
     </div>
   )
@@ -152,22 +157,20 @@ export function ChartPanel({ style }: { style?: React.CSSProperties }) {
   const symbol = useChartSymbol(), markets = useStore((s) => s.markets)
   useStore((s) => s.version)
   const m = markets.get(symbol)
-  return (
-    <Section title={`${base(symbol)} / USDT`} icon={ChartCandlestick} style={style} body="p-2" right={m && <span className="num text-[13px] text-ink">{fmt(m.price)} <span className={tone(m.change)}>{spct(m.change)}</span></span>}>
-      <div className="h-full min-h-[230px]"><PriceChart key={symbol} symbol={symbol} fill /></div>
-    </Section>
-  )
+  const head = <div className="flex items-center gap-2.5"><Coin name={base(symbol)} size={34} /><div className="leading-5"><h2 className="text-[16px]">{base(symbol)}/USDT</h2><div className={`num text-[15px] ${tone(m?.change)}`}>{fmt(m?.price)} <span className="text-[13px]">{(m?.change ?? 0) > 0 ? '▲' : (m?.change ?? 0) < 0 ? '▼' : ''} {spct(m?.change)}</span></div></div></div>
+  return <section aria-label="Chart" style={style} className="min-h-[330px] surface px-3 py-2 xl:min-h-0"><PriceChart key={symbol} symbol={symbol} fill head={head} /></section>
 }
 
 /** Single-series equity line with crosshair. */
-export function EquityChart({ data, height = 220, from }: { data: [number, number][]; height?: number; from: number }) {
+export function EquityChart({ data, height = 220, from, bare }: { data: [number, number][]; height?: number | string; from: number; /** Without time axis, for small panels. */ bare?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const c = createChart(box.current!, { ...THEME, autoSize: true })
-    const s = c.addSeries(LineSeries, { color: '#3b82f6', lineWidth: 2, priceLineVisible: false })
+    if (bare) c.applyOptions({ layout: { attributionLogo: false }, timeScale: { visible: false } })
+    const s = c.addSeries(AreaSeries, { lineColor: '#ff9d24', topColor: 'rgba(255,157,36,.55)', bottomColor: 'rgba(255,157,36,.03)', lineWidth: 2, priceLineVisible: false })
     const pts = new Map(data.map(([t, v]) => [Math.floor(t / 1000), v]))
     s.setData([...pts].map(([t, value]) => ({ time: t as Time, value })))
-    s.createPriceLine({ price: from, color: '#7a8a9e', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
+    s.createPriceLine({ price: from, color: '#9a8b79', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
     c.timeScale().fitContent()
     return () => c.remove()
   }, [data, from])

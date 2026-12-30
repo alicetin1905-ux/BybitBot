@@ -1,52 +1,64 @@
 // Every panel against the numbers of the backend. Changes nothing.
-// node e2e/panels.cjs <url> <password> [viewer password] [screenshot folder]
+// node e2e/panels.cjs <url> <password> [viewer password] [screenshot folder] [main|sizes]
 const { run } = require('./lib.cjs')
-const shots = process.argv[5]
+const shots = process.argv[5], part = process.argv[6] // 'main' or 'sizes' runs one half, so that both can run side by side
 run(async ({ url, password, check, browser, page, login, tab, seen, api, until, quality }) => {
   const b = await browser(), p = await page(b), external = []
   p.on('request', (r) => { if (!r.url().startsWith(url) && !/^(data|blob):/.test(r.url())) external.push(r.url()) })
   const shot = (n, q = p) => shots && q.screenshot({ path: `${shots}/${n}.png` })
   await quality(p, 'low')
+  if (part !== 'sizes') {
   await p.goto(url); await p.fill('[name=password]', 'wrong'); await p.click('button:has-text("Sign in")')
   check('wrong password is refused', await seen(p, 'wrong user name or password'))
   await login(p, 'admin', password)
   check('no secret in browser storage', await p.evaluate(() => !/password|secret|session|key/i.test(JSON.stringify({ ...localStorage, ...sessionStorage }) + document.cookie)))
-  check('all status lights are current', await until(() => p.evaluate(() => { const l = [...document.querySelectorAll('[aria-label="System status"] [data-level]')]; return l.length === 8 && l.every((x) => x.dataset.level !== 'unknown') })))
+  check('all status lights are current', await until(() => p.evaluate(() => { const l = [...document.querySelectorAll('[aria-label="System status"] [data-level]')]; return l.length === 6 && l.every((x) => x.dataset.level !== 'unknown') })))
 
   // Figures: each card must equal what the REST interface returns, within the movement between two readings.
   await p.waitForTimeout(2500)
   const kpi = (k) => p.locator(`[data-kpi="${k}"]`).first().textContent().then((t) => (/\d/.test(t) ? parseFloat(t.replace(/[,+%x]/g, '').replace('−', '-')) : null))
   const a = await api(p, '/account/summary'), perf = await api(p, '/performance?days=7'), st = await api(p, '/system/status')
+  // recorded drawdown of the period, or the current one when that is larger
+  const maxDd = perf.metrics.max_drawdown == null ? null : 100 * Math.max(perf.metrics.max_drawdown, 1 - a.equity / Math.max(a.equity, ...perf.equity.map((x) => x[1])))
+  const near = async (k, v, tol) => { const ui = await until(async () => { const x = await kpi(k); return (v == null ? x === null : x !== null && Math.abs(x - v) <= tol) ? { x } : null }, 4000); return [ui, `shown ${ui ? ui.x : await kpi(k)}, backend ${v == null ? 'none' : v.toFixed(2)}`] }
+  for (const [k, v, tol] of [['Account balance', a.balance, 0.02], ['Equity', a.equity, 3], ['Daily PnL', a.daily_pnl, 3], ['Win rate', perf.metrics.win_rate == null ? null : perf.metrics.win_rate * 100, 0.06], ['Profit factor', perf.metrics.profit_factor, 0.006], ['Max drawdown', maxDd, 0.1], ['Total exposure', a.exposure.gross_x * 100, 2]]) check(`dashboard ${k}`, ...(await near(k, v, tol)))
+  await shot('command'); await tab(p, 'Positions'); await p.waitForTimeout(1500)
   for (const [k, v, tol] of [['Account balance', a.balance, 0.02], ['Equity', a.equity, 3], ['Available', a.available, 3], ['Realized today', a.daily_realised, 0.02], ['Unrealized today', a.daily_open, 3], ['Total PnL', a.total_pnl, 3],
-    ['Win rate', perf.metrics.win_rate == null ? null : perf.metrics.win_rate * 100, 0.06], ['Profit factor', perf.metrics.profit_factor, 0.006], ['Max drawdown', perf.metrics.max_drawdown == null ? null : perf.metrics.max_drawdown * 100, 0.1], ['Active positions', a.open_positions, 0], ['Total exposure', a.exposure.gross_x, 0.02], ['Risk usage', st.risk.usage * 100, 3]]) {
-    const ui = await until(async () => { const x = await kpi(k); return (v == null ? x === null : x !== null && Math.abs(x - v) <= tol) ? { x } : null }, 4000)
-    check(`card ${k}`, ui, `shown ${ui ? ui.x : await kpi(k)}, backend ${v == null ? 'none' : v.toFixed(2)}`)
+    ['Win rate', perf.metrics.win_rate == null ? null : perf.metrics.win_rate * 100, 0.06], ['Profit factor', perf.metrics.profit_factor, 0.006], ['Max drawdown', maxDd, 0.1], ['Active positions', a.open_positions, 0], ['Total exposure', a.exposure.gross_x, 0.02], ['Risk usage', st.risk.usage * 100, 3]]) {
+    check(`card ${k}`, ...(await near(k, v, tol)))
   }
+  await tab(p, 'Markets')
   const l = st.lists, scan = await p.locator('section[aria-label="AI market scanner"]').innerText()
   check('scanner counts', [l.discovered, l.eligible].every((n) => scan.includes(String(n))), `${l.discovered} discovered, ${l.eligible} eligible, ${l.long} long, ${l.short} short`)
-  check('seven AI agents', (await p.locator('[data-agent]').count()) === 7)
+  await tab(p, 'Command'); check('seven AI agents', (await p.locator('[data-agent]').count()) === 7)
+  await p.click('[aria-label="Latest event"]')
   const shown = await p.locator('section[aria-label="Live activity"] li').evaluateAll((x) => x.map((e) => [e.dataset.event, e.innerText]))
   const stored = new Set((await api(p, '/system/events?limit=500')).map((e) => e.data?.event_id)), real = shown.filter(([, t]) => !/Scanner started|Instruments analyzed|Scan finished|AI analysis started|Risk event/.test(t)) // progress lines are sent but not stored
   check('activity shows backend events only', real.length > 0 && real.every(([k]) => stored.has(k)) && new Set(shown.map(([k]) => k)).size === shown.length, `${shown.length} shown, ${real.length} compared with the database`)
+  await tab(p, 'Command'); await p.locator('[data-risk]').waitFor()
   check('risk state', (await p.locator('section[aria-label="Risk monitor"]').innerText()).toUpperCase().includes(st.risk.state), st.risk.state)
-  await shot('command')
-
-  const box = await p.locator('section[aria-label="AI core"] canvas').first().boundingBox(), card = p.locator('aside[aria-label$=" details"]')
+  const uni = await p.locator('section[aria-label="Market universe"]').innerText(), mk = (await api(p, '/market/scanner')).rows.filter((r) => r.eligible), up = mk.filter((r) => r.trend > 0).length
+  check('universe counts', Math.abs(parseInt(/Bullish trend\s+(\d+)/.exec(uni)?.[1]) - up) <= 5, `bullish ${/Bullish trend\s+(\d+)/.exec(uni)?.[1]}, backend ${up}`)
+  const box = await p.locator('section[aria-label="Market universe"] canvas').first().boundingBox(), chartName = () => p.locator('section[aria-label=Chart] h2').innerText(), was = await chartName()
   let hit = false
-  for (let i = 0; i < 60 && !hit; i++) { const a = i * 2.4, r = 55 + i * 2; await p.mouse.click(box.x + box.width / 2 + Math.cos(a) * r, box.y + box.height * 0.46 + Math.sin(a) * r); hit = await card.waitFor({ timeout: 120 }).then(() => true, () => false) }
+  for (let i = 0; i < 60 && !hit; i++) { const a = i * 2.4, r = 20 + i; await p.mouse.click(box.x + box.width / 2 + Math.cos(a) * r, box.y + box.height * 0.46 + Math.sin(a) * r); await p.waitForTimeout(90); hit = (await chartName()) !== was }
   if (hit) {
-    const sym = (await card.getAttribute('aria-label')).split(' ')[0]; await p.waitForTimeout(700)
+    const sym = (await chartName()).split('/')[0]; await p.waitForTimeout(900)
     check('a click on the globe selects a market, and chart and AI follow', (await p.locator(`[aria-label^="${sym}USDT candlestick"]`).count()) === 1 && (await p.locator('section[aria-label="AI intelligence"] h3').allInnerTexts()).some((t) => t.includes(sym)), sym)
-    await shot('selected'); await p.click('[aria-label="Clear selection"]')
+    await shot('selected')
   } else check('a click on the globe selects a market', false)
+  await p.click('button:has-text("Bearish trend")'); check('legend highlights a group', (await p.locator('button:has-text("Bearish trend")').getAttribute('aria-pressed')) === 'true'); await p.click('button:has-text("Bearish trend")')
+  await tab(p, '3D universe'); await p.locator('[aria-label="3D view"]').waitFor(); check('selection card in the 3D universe', !hit || await p.locator('aside[aria-label$=" details"]').isVisible()); if (hit) await p.click('[aria-label="Clear selection"]')
   for (const x of ['Factors', 'Portfolio', 'Globe']) { await p.click(`[aria-label="3D view"] button:text-is("${x}")`); await p.waitForTimeout(700) }
   for (const x of ['Top', 'Longs', 'Shorts', 'Positions', 'Risk', 'All']) await p.click(`[aria-label=Highlight] button:text-is("${x}")`)
-  check('3D views and filters work', await p.locator('section[aria-label="AI core"] canvas').first().isVisible())
+  check('3D views and filters work', await p.locator('section[aria-label="3D universe"] canvas').first().isVisible()); await shot('universe'); await tab(p, 'Command')
 
   const chart = p.locator('[aria-label*="candlestick chart"] canvas')
   check('chart follows the backend', await until(() => chart.count()))
   for (const s of ['VWAP', 'RSI', 'MACD', 'ATR']) await p.click(`[aria-label=Studies] button:text-is("${s}")`)
   await p.waitForTimeout(400); check('indicator legend', await seen(p, 'ATR 14') && await seen(p, 'Signal'))
+  await p.click('[aria-label=Timeframe] button:text-is("15m")'); await tab(p, 'Markets'); await p.locator('[role=row]').nth(7).click(); await tab(p, 'Command')
+  check('timeframe and indicators stay on another market', await seen(p, 'ATR 14') && (await p.locator('[aria-label=Timeframe] button:text-is("15m")').getAttribute('aria-pressed')) === 'true')
   const asked = []; p.on('request', (r) => { const m = /candles\?tf=(\w+)/.exec(r.url()); if (m) asked.push(m[1]) })
   for (const t of ['1m', '3m', '5m', '15m', '30m', '1H', '4H', '1D']) { await p.click(`[aria-label=Timeframe] button:text-is("${t}")`); await p.waitForTimeout(150) }
   check('all timeframes load', ['1', '3', '5', '15', '30', '60', '240', 'D'].every((t) => asked.includes(t)), [...new Set(asked)].join(' '))
@@ -57,7 +69,7 @@ run(async ({ url, password, check, browser, page, login, tab, seen, api, until, 
   await p.click('[aria-label="Add BTC to favorites"]'); await p.fill('[aria-label="Search markets"]', ''); await p.selectOption('[aria-label="Filter markets"]', 'favorites'); await p.waitForTimeout(300)
   check('favorites', (await rows.count()) === 2)
   await rows.nth(1).click(); check('selection opens details with a chart', await until(() => p.locator('[aria-label^="BTCUSDT candlestick"] canvas').count())); await p.waitForTimeout(1200); await shot('markets')
-  const px = await p.evaluate(() => [...document.querySelectorAll('[aria-label^="BTCUSDT candlestick"] canvas')].reduce((k, c) => { const d = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : []; for (let i = 0; i < d.length; i += 4) if ((d[i] === 31 && d[i + 1] === 201) || (d[i] === 242 && d[i + 1] === 85)) k++; return k }, 0))
+  const px = await p.evaluate(() => [...document.querySelectorAll('[aria-label^="BTCUSDT candlestick"] canvas')].reduce((k, c) => { const d = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : []; for (let i = 0; i < d.length; i += 4) if ((d[i] === 34 && d[i + 1] === 224) || (d[i] === 255 && d[i + 1] === 74)) k++; return k }, 0))
   check('candles are drawn', px > 300, `${px} candle pixels`)
   await p.selectOption('[aria-label="Filter markets"]', 'all'); await p.selectOption('[aria-label="Minimum volume"]', '1000000000'); await p.waitForTimeout(300)
   const big = (await api(p, '/market/scanner')).rows.filter((r) => r.eligible && r.turnover >= 1e9).length, said = parseInt(await p.locator('text=/^\\d+ markets?$/').innerText())
@@ -70,22 +82,26 @@ run(async ({ url, password, check, browser, page, login, tab, seen, api, until, 
   else check('empty position list is stated', await seen(p, 'No open positions'))
   check('order list', await until(() => p.locator('section[aria-label=Orders] tbody tr').count()))
   await tab(p, 'Journal'); const trades = await api(p, '/trades?limit=1000')
-  check('journal lists every trade', await until(async () => (await p.locator('tbody tr').count()) === Math.min(100, Math.max(1, trades.length))), `${trades.length} trades`)
+  check('journal lists every trade', await until(async () => (await p.locator('tbody tr').count()) === Math.min(100, trades.length)), `${trades.length} trades`)
   if (trades.length) {
     await p.fill('[aria-label="Search trades"]', trades[0].symbol.slice(0, 6)); await p.waitForTimeout(200); check('journal search', (await p.locator('tbody tr').count()) === trades.filter((t) => t.symbol.includes(trades[0].symbol.slice(0, 6))).length)
     await p.click('button:text-is("Review")'); check('trade review has a historical chart and fills', await seen(p, 'How it ended') && await until(() => p.locator('dialog [aria-label*="candlestick"] canvas').count())); await p.waitForTimeout(1500); await shot('trade')
     check('trade chart loads without error', !(await p.locator('dialog [role=alert]').count())); await p.keyboard.press('Escape')
   }
-  for (const [t, text] of [['AI', 'Decision history'], ['Risk', 'Kill switches'], ['Performance', 'Equity curve'], ['Strategy lab', 'does not show an edge']]) { await tab(p, t); check(`${t} view`, await seen(p, text)); await p.waitForTimeout(900); await shot(t.replace(' ', '')) }
+  for (const [t, text] of [['AI', 'Decision history'], ['Risk', 'Kill switches'], ['Performance', 'Equity curve'], ['Strategy lab', 'does not show an edge'], ['Settings', 'Trading limits']]) { await tab(p, t); check(`${t} view`, await seen(p, text)); await p.waitForTimeout(900); await shot(t.replace(' ', '')) }
 
+  }
+  if (part !== 'main') {
+  if (part === 'sizes') await login(p, 'admin', password)
   const state = await p.context().storageState()
   for (const [name, w, h] of [['large desktop', 2560, 1440], ['laptop', 1366, 768], ['tablet', 820, 1180], ['phone', 390, 844]]) {
     const q = await page(b, { viewport: { width: w, height: h }, isMobile: w < 900, hasTouch: w < 900, storageState: state }); await quality(q, 'low'); await q.goto(url); await q.waitForSelector('[data-kpi]'); await q.waitForTimeout(3500)
     const bad = await q.evaluate(() => document.documentElement.scrollWidth - innerWidth), views = []
-    for (const t of ['Markets', 'Positions', 'AI', 'Risk', 'Performance', 'Journal', 'Strategy lab']) { await tab(q, t); await q.waitForTimeout(250); if ((await q.evaluate(() => { const m = document.querySelector('main'); return m.scrollWidth - m.clientWidth })) > 1) views.push(t) }
+    for (const t of ['Markets', 'Positions', 'AI', 'Risk', 'Performance', 'Journal', 'Strategy lab', '3D universe', 'Activity', 'Settings']) { await tab(q, t); await q.waitForTimeout(250); if ((await q.evaluate(() => { const m = document.querySelector('main'); return m.scrollWidth - m.clientWidth })) > 1) views.push(t) }
     check(`${name}: no sideways scroll`, bad <= 0 && !views.length, views.join(', '))
-    check(`${name}: emergency stop visible`, await q.locator('header button:has-text("Stop")').first().isVisible().catch(() => false) || await q.locator('header button:has-text("Emergency stop")').isVisible())
+    check(`${name}: emergency stop visible`, await q.locator('footer button:has-text("Emergency stop")').isVisible())
     await tab(q, 'Command'); await q.waitForTimeout(2500); await shot(name.replace(' ', '-'), q); await q.context().close()
+  }
   }
   const anon = await page(b); await anon.goto(url); check('login is required', await anon.locator('[name=password]').waitFor().then(() => true))
   check('no requests to other hosts', !external.length, [...new Set(external)].join(' ').slice(0, 200))

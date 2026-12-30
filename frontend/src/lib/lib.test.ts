@@ -46,7 +46,7 @@ describe('3D layout', () => {
   it('maps size, colour and brightness from data', () => {
     expect(radius(mk('A', { turnover: 1e9 }))).toBeGreaterThan(radius(mk('B', { turnover: 1e7 })))
     expect(nodeColor(mk('A', { trend: 1 }))).toBe(COLORS.up)
-    expect(nodeColor(mk('A', { trend: 0 }))).toBe(COLORS.blue)
+    expect(nodeColor(mk('A', { trend: 0 }))).toBe(COLORS.neutral)
     expect(nodeColor(mk('A', { trend: 1, status: 'analyzing' }))).toBe(COLORS.ai)
     expect(nodeColor(mk('A', { trend: 1 }), 'SHORT')).toBe(COLORS.down)
     expect(nodeColor(mk('A', { trend: 1 }), undefined, true)).toBe(COLORS.gold)

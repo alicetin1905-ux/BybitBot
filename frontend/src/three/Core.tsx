@@ -1,34 +1,15 @@
-import { Billboard, Line } from '@react-three/drei'
+import { Line } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { AGENTS } from '../components/Intelligence'
 import { live, useStore } from '../lib/store'
-import { calm, COLORS, phaseColor, R } from './layout'
+import { calm, COLORS, R } from './layout'
 import { Label } from './labels'
 import { nodeAt } from './Universe'
 
 const FLOOR = -R - 5.2
 const ring = (r: number) => new THREE.RingGeometry(r - 0.03, r + 0.03, 160)
-
-/** Gold coin with the bitcoin sign, drawn once into a texture. */
-function useCoin() {
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256
-    const g = c.getContext('2d')!, f = g.createLinearGradient(40, 20, 216, 236)
-    f.addColorStop(0, '#f6dc9a'); f.addColorStop(0.45, '#cf9d3f'); f.addColorStop(1, '#7d5a1f')
-    g.fillStyle = f; g.beginPath(); g.arc(128, 128, 122, 0, 7); g.fill()
-    g.lineWidth = 6; g.strokeStyle = '#4d3714'; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke()
-    // The sign is drawn as a path, so that it does not depend on installed fonts.
-    g.strokeStyle = '#2b1e08'; g.lineWidth = 19; g.lineJoin = 'round'; g.lineCap = 'round'
-    g.save(); g.translate(128, 128); g.rotate(0.22)
-    g.stroke(new Path2D('M-26-52V52M-44-52H8C46-52 46-4 8-4H-26M8-4C56-4 56 52 8 52H-44M-10-74V-54M14-74V-54M-10 54V74M14 54V74')); g.restore()
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4
-    return t
-  }, [])
-  useEffect(() => () => tex.dispose(), [tex])
-  return tex
-}
 
 /** Glass sphere: a rim that glows, a grid of dots, and a band of light that runs only while the backend scans. */
 function Shell({ dots }: { dots: number }) {
@@ -69,7 +50,7 @@ function Shell({ dots }: { dots: number }) {
             float front = smoothstep(-.3, .6, n.z); float y = ${R.toFixed(1)} * (1. - 2. * fract(t * .42)); vA = mix(.07, .3, front) + exp(-pow((position.y - y) * 1.1, 2.)) * scan; gl_PointSize = 62. * k / -mv.z; gl_Position = projectionMatrix * mv; }`}
           fragmentShader="varying float vA; uniform vec3 tint; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(tint, vA * (1. - d * 1.4)); }" />
       </points>
-      <lineSegments geometry={grid} raycast={() => null}><lineBasicMaterial color={COLORS.info} transparent opacity={0.07} depthWrite={false} blending={THREE.AdditiveBlending} /></lineSegments>
+      <lineSegments geometry={grid} raycast={() => null}><lineBasicMaterial color={COLORS.info} transparent opacity={0.26} depthWrite={false} blending={THREE.AdditiveBlending} /></lineSegments>
     </group>
   )
 }
@@ -80,12 +61,12 @@ function Platform() {
   useEffect(() => () => rings.forEach((r) => r.dispose()), [rings])
   return (
     <group position={[0, FLOOR, 0]}>
-      <mesh position={[0, -0.6, 0]} raycast={() => null}><cylinderGeometry args={[9.2, 10.4, 1.1, 72]} /><meshStandardMaterial color="#1b2430" metalness={0.85} roughness={0.38} /></mesh>
-      <mesh position={[0, 0.15, 0]} raycast={() => null}><cylinderGeometry args={[6.6, 7.2, 0.5, 72]} /><meshStandardMaterial color="#26313f" metalness={0.9} roughness={0.3} /></mesh>
+      <mesh position={[0, -0.6, 0]} raycast={() => null}><cylinderGeometry args={[9.2, 10.4, 1.1, 72]} /><meshStandardMaterial color="#1f1712" metalness={0.85} roughness={0.38} /></mesh>
+      <mesh position={[0, 0.15, 0]} raycast={() => null}><cylinderGeometry args={[6.6, 7.2, 0.5, 72]} /><meshStandardMaterial color="#2b1f17" metalness={0.9} roughness={0.3} /></mesh>
       <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}><torusGeometry args={[9.25, 0.09, 8, 120]} /><meshStandardMaterial color={COLORS.gold} metalness={0.9} roughness={0.25} emissive={COLORS.gold} emissiveIntensity={0.25} /></mesh>
       {rings.map((g, i) => <mesh key={i} geometry={g} rotation={[-Math.PI / 2, 0, 0]} position={[0, i ? 0.02 : 0.44, 0]} raycast={() => null}><meshBasicMaterial color={i === 1 ? COLORS.gold : COLORS.info} transparent opacity={0.7} /></mesh>)}
       <mesh position={[0, 3.4, 0]} raycast={() => null}><cylinderGeometry args={[8, 5.4, 6, 48, 1, true]} />
-        <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} vertexShader="varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }" fragmentShader="varying vec2 vU; void main(){ gl_FragColor = vec4(.13,.81,.9, .13 * pow(1. - vU.y, 2.)); }" /></mesh>
+        <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} vertexShader="varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }" fragmentShader="varying vec2 vU; void main(){ gl_FragColor = vec4(1.,.56,.14, .3 * pow(1. - vU.y, 2.)); }" /></mesh>
     </group>
   )
 }
@@ -111,7 +92,7 @@ function Orbits() {
         <mesh raycast={() => null}><torusGeometry args={[R * 1.24, 0.05, 6, 180]} /><meshStandardMaterial color={COLORS.gold} metalness={0.9} roughness={0.25} emissive={COLORS.gold} emissiveIntensity={0.3} /></mesh>
         {AGENTS.map(([k, name], i) => {
           const st = agents?.[k], t = (i / AGENTS.length) * Math.PI * 2
-          const c = st === 'running' ? COLORS.ai : st === 'done' ? COLORS.up : st === 'failed' ? COLORS.down : enabled ? '#7a6bb0' : '#3a4656'
+          const c = st === 'running' ? COLORS.ai : st === 'done' ? COLORS.up : st === 'failed' ? COLORS.down : enabled ? '#b9803e' : '#4c3a28'
           return (
             <group key={k} position={[Math.cos(t) * R * 1.24, Math.sin(t) * R * 1.24, 0]}>
               <mesh raycast={() => null} scale={st === 'running' ? 1.5 : 1}><octahedronGeometry args={[0.34]} /><meshStandardMaterial color={c} emissive={c} emissiveIntensity={st ? 1.2 : 0.35} metalness={0.4} roughness={0.3} /></mesh>
@@ -125,35 +106,8 @@ function Orbits() {
   )
 }
 
-/** The centre shows the engine state sent by the backend through its colour. */
-function Heart() {
-  const phase = useStore((s) => s.status?.phase), select = useStore((s) => s.select), coin = useCoin()
-  const cage = useRef<THREE.Mesh>(null), light = useRef<THREE.PointLight>(null), glow = useRef<THREE.SpriteMaterial>(null), still = useMemo(calm, [])
-  const color = useMemo(() => new THREE.Color(phaseColor(phase)), [phase])
-  const soft = useMemo(() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128
-    const g = c.getContext('2d')!, f = g.createRadialGradient(64, 64, 0, 64, 64, 64); f.addColorStop(0, '#fff'); f.addColorStop(0.35, '#ffffff66'); f.addColorStop(1, '#ffffff00'); g.fillStyle = f; g.fillRect(0, 0, 128, 128)
-    return new THREE.CanvasTexture(c)
-  }, [])
-  useEffect(() => () => soft.dispose(), [soft])
-  useFrame((_, dt) => {
-    const v = phase === 'SCANNING' || phase === 'ANALYZING' ? 0.9 : 0.15
-    if (cage.current && !still) { cage.current.rotateY(dt * v); cage.current.rotateX(dt * v * 0.4) }
-    if (cage.current) (cage.current.material as THREE.MeshBasicMaterial).color.lerp(color, 0.08)
-    glow.current?.color.lerp(color, 0.08); light.current?.color.lerp(color, 0.08)
-  })
-  return (
-    <group>
-      <sprite scale={13} raycast={() => null}><spriteMaterial ref={glow} map={soft} transparent opacity={0.3} depthWrite={false} blending={THREE.AdditiveBlending} /></sprite>
-      <Billboard><mesh onClick={(e) => { e.stopPropagation(); select('BTCUSDT') }}><circleGeometry args={[2.5, 64]} /><meshBasicMaterial map={coin} toneMapped={false} /></mesh></Billboard>
-      <mesh ref={cage} raycast={() => null}><icosahedronGeometry args={[3.7, 1]} /><meshBasicMaterial wireframe transparent opacity={0.3} /></mesh>
-      <pointLight ref={light} intensity={90} distance={45} />
-    </group>
-  )
-}
-
 export function Core({ dots, globe }: { dots: number; globe: boolean }) {
-  return <><Heart />{globe && <><Shell dots={dots} /><Orbits /><Platform /></>}</>
+  return globe ? <><Shell dots={dots} /><Orbits /><Platform /></> : null
 }
 
 /** Lines from the core to the best setups and to open positions. */

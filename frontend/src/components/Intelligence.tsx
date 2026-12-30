@@ -11,13 +11,26 @@ interface Row { id: number; ts: string; symbol: string; decision: string; confid
 export const useAnalyses = (n: number) => usePoll<Row[]>(`/ai/analyses?limit=${n}`, 10000)
 export const toVerdict = (x: Row): Verdict => ({ status: x.status, decision: x.decision, confidence: x.confidence, rationale: x.data.rationale, disagreements: x.data.disagreements ?? [], reports: x.reports, latency_s: x.data.latency_s, model: x.model })
 
+/** State and opinion of one agent: from the running analysis, otherwise from the stored result. */
+export function agentState(k: string, run?: Record<string, string>, v?: Verdict | null) {
+  const r = v?.reports[k], ok = v?.status === 'ok'
+  return { st: run ? run[k] : r ? 'done' : k === 'final' && ok ? 'done' : v ? 'failed' : 'idle', stance: run ? '' : k === 'final' ? (ok ? v!.decision : '') : (r?.stance ?? '') }
+}
+/** Which market the AI panels show: the one under analysis, then the selected one, then the latest decision. */
+export function useFocus() {
+  const { status, setups, selected } = useStore(), past = useAnalyses(12), ai = status?.ai, active = Object.entries(ai?.active ?? {})[0]
+  const shown = useMemo(() => (selected ? setups.find((s) => s.symbol === selected) : undefined) ?? setups.find((s) => s.ai), [setups, selected])
+  const last = past.data?.find((x) => !selected || x.symbol === selected) ?? null
+  const symbol = active?.[0] ?? (selected ?? shown?.symbol ?? last?.symbol), setup = setups.find((s) => s.symbol === symbol)
+  const v = active ? null : (setup?.ai ?? (last && last.symbol === symbol ? toVerdict(last) : null))
+  return { ai, active, run: active?.[1], past, last, symbol, setup, v }
+}
+
 /** State of each agent for one market: from the running analysis, otherwise from its stored result. */
 function Agents({ run, v }: { run?: Record<string, string>; v?: Verdict | null }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fit,minmax(9.6rem,1fr))] gap-1">{AGENTS.map(([k, n, Icon]) => {
-      const r = v?.reports[k], ok = v?.status === 'ok'
-      const st = run ? run[k] : r ? 'done' : k === 'final' && ok ? 'done' : v ? 'failed' : 'idle'
-      const stance = run ? '' : k === 'final' ? (ok ? v!.decision : '') : (r?.stance ?? '')
+      const { st, stance } = agentState(k, run, v)
       const M = st === 'running' ? LoaderCircle : st === 'done' ? CircleCheck : st === 'failed' ? CircleX : CircleDashed
       return (
         <li key={k} data-agent={k} data-state={st} className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${st === 'running' ? 'border-ai/60 bg-ai/10' : 'border-line'} ${k === 'final' ? 'col-[1/-1]' : ''}`}>
@@ -72,15 +85,9 @@ export function SetupDetail({ s }: { s: Setup }) {
 }
 
 export function Intelligence({ style }: { style?: React.CSSProperties }) {
-  const { status, setups, selected, markets, set } = useStore(), past = useAnalyses(12)
-  const ai = status?.ai, active = Object.entries(ai?.active ?? {})[0]
-  const shown = useMemo(() => (selected ? setups.find((s) => s.symbol === selected) : undefined) ?? setups.find((s) => s.ai), [setups, selected])
-  // The market under analysis comes first; then the selected one; then the latest stored decision.
-  const last = past.data?.find((x) => !selected || x.symbol === selected) ?? null
-  const symbol = active?.[0] ?? shown?.symbol ?? selected ?? last?.symbol, setup = setups.find((s) => s.symbol === symbol)
-  const v = active ? null : (setup?.ai ?? (last && last.symbol === symbol ? toVerdict(last) : null))
+  const { status, markets } = useStore(), { ai, active, past, last, symbol, setup, v } = useFocus()
   return (
-    <Section title="AI intelligence" icon={BrainCircuit} style={style} right={!ai ? 'Not connected' : !ai.enabled ? 'Off' : active ? <span className="text-ai">Analyzing {base(active[0])}</span> : <button className="text-soft hover:text-ink" onClick={() => set({ view: 'ai' })}>All decisions</button>}>
+    <Section title="AI intelligence" icon={BrainCircuit} style={style} right={!ai ? 'Not connected' : !ai.enabled ? 'Off' : active ? <span className="text-ai">Analyzing {base(active[0])}</span> : 'Ready'}>
       {ai && !ai.enabled && <p className="mb-3 rounded-md border border-line p-2 text-soft">The AI is off because no provider key is configured. The rules decide alone and need a higher score.</p>}
       {(ai?.failures ?? 0) > 0 && <p role="alert" className="mb-3 text-warn">The last {ai!.failures} analyses failed: {words(ai!.status)}. No trade relies on a failed analysis.</p>}
       <Agents run={active?.[1]} v={v} />

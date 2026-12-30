@@ -16,7 +16,7 @@ The system is built and works end to end against a local simulator of Bybit's AP
 | 5 AI | 6 analysts, decision agent, trade review | Tests with stubs, **no real model** |
 | 6 Risk and execution | Sizing, 10 kill switches, verified orders and exits | Tests, **not on Bybit** |
 | 7 Backtest and paper | Costed backtest, walk-forward, sensitivity, paper broker | Tests, results above |
-| 8 Dashboard | BTC IMPULSE: eight views, all controls on real endpoints, result of each command verified | Browser suites |
+| 8 Dashboard | BTC IMPULSE: eleven views, all controls on real endpoints, result of each command verified | Browser suites |
 | 9 3D AI core | Market globe, factors, portfolio, order effects, four quality levels and off | Browser suites, 305 markets |
 | 10 Integration | Failure recovery | System tests, degraded-state suite |
 | 11 Deployment | Docker, backups, guides | Built, started, restored |
