@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -20,6 +23,8 @@ from app.config import Settings
 from app.db import (
     AgentAnalysis,
     AiAnalysis,
+    BacktestResult,
+    BacktestRun,
     Database,
     MarketInstrument,
     MarketRegime,
@@ -53,6 +58,11 @@ log = logging.getLogger("engine")
 PERSIST_EVENTS = {"order_submitted", "order_filled", "order_rejected", "order_unknown", "position_closed", "entry_failed",
                   "target_hit", "stop_moved", "system", "control", "universe", "kill", "opportunity", "scan"}
 ALERT = {"position_closed", "order_filled", "kill", "risk"}
+
+
+def shipped_research() -> list[dict]:
+    f = Path(__file__).resolve().parent.parent / "research" / "results.json"
+    return json.loads(f.read_text()) if f.exists() else []
 
 
 @dataclass
@@ -127,6 +137,8 @@ class Engine:
         self._bg: set[asyncio.Task] = set()
         self._paper_dirty: dict | None = None
         self._push_n = 0
+        self.hold_until = 0.0
+        self.retry: dict[tuple[str, str], tuple[int, float]] = {}  # failed repairs: (attempts, not before)
 
     # ---- events ------------------------------------------------------------------------------------
     async def emit(self, kind: str, message: str, data: dict | None = None, level: str = "info") -> None:
@@ -170,7 +182,9 @@ class Engine:
         await self.emit("kill", f"{'TRIPPED' if active else 'cleared'}: {kind} - {message}", {"switch": kind, "active": active},
                         "warning" if active else "info")
 
-    def set_phase(self, phase: str, symbol: str = "") -> None:
+    def set_phase(self, phase: str, symbol: str = "", hold_s: float = 0) -> None:
+        """`hold_s` keeps a short-lived state readable: only another activity may replace it earlier."""
+        self.hold_until = time.time() + hold_s
         if (phase, symbol) != (self.phase, self.phase_symbol):
             self.phase, self.phase_symbol = phase, symbol
             self.publish({"type": "phase", "phase": phase, "symbol": symbol})
@@ -214,6 +228,7 @@ class Engine:
             known = await self.db.rows(select(StrategyVersion).where(StrategyVersion.strategy == n, StrategyVersion.version == VERSION))
             if not known:
                 await self.db.add(StrategyVersion(strategy=n, version=VERSION, params=st.params, status="demo"))
+        await self._seed_research()
         await self.rest.sync_time()
         if self.s.trading_mode == "demo":
             self.report = await verify_demo(self.rest, self.s)
@@ -244,6 +259,16 @@ class Engine:
         self.set_phase("IDLE")
         await self.emit("system", f"engine ready: {len(self.universe.eligible)} eligible of {len(self.universe.specs)} "
                                   f"instruments, mode {self.mode}", {"environment": self.s.environment})
+
+    async def _seed_research(self) -> None:
+        """Load the studies that ship with the code, so the dashboard shows the evidence from the first start."""
+        if await self.db.rows(select(BacktestRun).limit(1)):
+            return
+        for x in shipped_research():
+            r = await self.db.add(BacktestRun(name=x["name"], kind=x["kind"], status="DONE", config=x["config"],
+                                              ts=datetime.fromisoformat(x["ts"]).replace(tzinfo=UTC)))
+            for seg, m in x["results"].items():
+                await self.db.add(BacktestResult(run_id=r.id, segment=seg, metrics=m))
 
     def _make_broker(self, paper_state: dict | None) -> None:
         if self.s.trading_mode == "demo":
@@ -397,12 +422,16 @@ class Engine:
                 ser = self.store.get(sym, tf)
                 if now - ser.last_close_time >= ser.ms + 15_000 and (sym, tf) not in bad:
                     bad.append((sym, tf))
-        for sym, tf in bad[:400]:
+        t = time.time()
+        for sym, tf in [k for k in bad if self.retry.get(k, (0, 0))[1] <= t][:400]:
             try:
                 await self._load(sym, tf)
                 if tf == self.s.base_tf:
                     self.bar_event.set()
-            except (BybitError, ValueError) as e:
+                self.retry.pop((sym, tf), None)
+            except (BybitError, ValueError) as e:  # bad data for one market: back off, up to 30 minutes
+                n = self.retry.get((sym, tf), (0, 0))[0] + 1
+                self.retry[(sym, tf)] = (n, t + min(10 * 2 ** n, 1800))
                 log.warning("repair %s %s: %s", sym, tf, e)
 
     async def on_reconnect(self) -> None:
@@ -448,7 +477,7 @@ class Engine:
                 log.exception("scan failed")
                 self.task_errors["scan"] = {"error": f"{type(e).__name__}: {e}"[:300], "count": 1, "ts": time.time()}
                 self.progress["running"] = False
-            self.set_phase("IDLE")
+            self.rest_phase()
 
     def _analyse(self, sym: str) -> tuple[Frame | None, str | None]:
         why = self.store.problem(sym, self.rest.now_ms(), self.need)
@@ -494,6 +523,9 @@ class Engine:
         self.publish({"type": "setups", "setups": [x.as_dict() for x in self.setups]})
         await self.emit("scan", f"scanned {len(syms)} markets in {self.progress['duration_s']}s: {len(self.setups)} setups, "
                                 f"{self.progress['rejected']} without usable data", {"setups": len(self.setups)})
+        best = next((x for x in self.setups if x.status == "valid" and x.symbol not in self.m.rows), None)
+        if best:
+            self.set_phase("OPPORTUNITY FOUND", best.symbol, 4)
         await self._decide()
         self._spawn(self._store_scan(frames))
 
@@ -503,8 +535,16 @@ class Engine:
             return
         last = max(int(f.b.t[-1]) for f in frames.values())
         same = {k: f for k, f in frames.items() if int(f.b.t[-1]) == last}
-        step = max(1, 3_600_000 // TF_MS[self.s.base_tf])
-        await asyncio.to_thread(self.corr.update, {k: f.b.c[::-1][::step][::-1] for k, f in same.items()}, 168 if step == 1 else 140)
+        # Hourly closes: the stored 1H series when there is one, otherwise thinned from the base series.
+        if "60" in self.tfs:
+            closes = {k: self.store.get(k, "60").rows for k in same}
+            end = max(r[-1, 0] for r in closes.values())
+            closes = {k: r[:, 4].copy() for k, r in closes.items() if r[-1, 0] == end}
+        else:
+            step = 3_600_000 // TF_MS[self.s.base_tf]
+            closes = {k: f.b.c[::-1][::step][::-1] for k, f in same.items()}
+        n = min(168, max(len(c) for c in closes.values()) - 1)
+        await asyncio.to_thread(self.corr.update, closes, n)
         self.clusters = await asyncio.to_thread(self.corr.clusters)
         rs = rank01({k: float(f.ret_24h[-1]) for k, f in same.items()})
         for k in frames:
@@ -660,6 +700,8 @@ class Engine:
         ok, detail = await self.m.open_trade(Plan(
             sym, g.side, c.entry, g.stop, d, self._is_limit(g), g.strategy, VERSION, g.regime, x.score, x.signal_id,
             {"bar": x.bar, "reasons": g.reasons, "components": x.components, "ai": v.as_dict(), "features": self._features(sym)}))
+        if sym in self.m.rows and self.m.rows[sym].state == "OPEN":  # confirmed by the exchange
+            self.set_phase("ORDER FILLED", sym, 5)
         await self._save_paper()
         await self._finish(x, "ordered" if ok else "order failed", detail)
         await self.acct.update()
@@ -718,7 +760,11 @@ class Engine:
         await self._save_paper()
         await self.acct.update()
         self.publish({"type": "positions", "positions": self.positions_view(), "account": self.account_view()})
-        if self.phase in ("IDLE", "POSITION ACTIVE", "RISK WARNING", "EMERGENCY", "ORDER SUBMITTED"):
+        if self.phase in ("IDLE", "POSITION ACTIVE", "RISK WARNING", "EMERGENCY", "OPPORTUNITY FOUND", "ORDER FILLED"):
+            self.rest_phase()
+
+    def rest_phase(self) -> None:
+        if time.time() >= self.hold_until:
             self.set_phase(self.resting_phase())
 
     def resting_phase(self) -> str:
@@ -726,7 +772,7 @@ class Engine:
             return "EMERGENCY"
         if self.kill.blocked:
             return "RISK WARNING"
-        return "POSITION ACTIVE" if any(r.state == "OPEN" for r in self.m.rows.values()) else "IDLE"
+        return "POSITION ACTIVE" if self.m and any(r.state == "OPEN" for r in self.m.rows.values()) else "IDLE"
 
     async def risk_job(self) -> None:
         rc, k = self.s.risk, self.kill

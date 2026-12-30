@@ -360,7 +360,7 @@ async def candles(symbol: str, req: Request, e: Engine = Depends(ready), tf: str
     if key not in cache or time.time() - cache[key][0] > 3:
         try:
             raw = await e.rest.klines(symbol, tf, limit)
-            rows, src = np.array([[float(x) for x in k] for k in reversed(raw)]), "exchange"
+            rows, src = np.array([[float(x) for x in k] for k in raw]), "exchange"
             closed = len(parse_klines(raw, tf, e.rest.now_ms()))
         except (BybitError, TransportError, ValueError) as x:
             rows = e.store.get(symbol, tf).rows[-limit:].copy() if tf in (*e.tfs, "1") else np.empty((0, 7))

@@ -14,7 +14,16 @@ from sqlalchemy import select
 from app.ai.agents import AiDesk
 from app.ai.schemas import AnalystReport, FinalDecision, TradeReviewReport
 from app.api.server import create_app
-from app.db import AiAnalysis, Database, OrderRow, PositionRow, StrategySignal, SystemEvent, Trade, TradeReview
+from app.db import (
+    AiAnalysis,
+    Database,
+    OrderRow,
+    PositionRow,
+    StrategySignal,
+    SystemEvent,
+    Trade,
+    TradeReview,
+)
 from app.engine import Engine
 from app.market.candles import TF_MS
 from app.quant.strategies import Signal
@@ -238,6 +247,7 @@ async def test_full_pipeline_order_fill_target_close_journal(world):
         await until(lambda: "order_filled" in kinds(), what="fill event")
         assert kinds().index("order_submitted") < kinds().index("order_filled")
         phases = [m["phase"] for m in got if m["type"] == "phase"]
+        await until(lambda: "ORDER FILLED" in [m["phase"] for m in got if m["type"] == "phase"], what="filled phase")
         assert phases.index("ANALYZING") < phases.index("ORDER SUBMITTED")
         await until(lambda: e.phase == "POSITION ACTIVE", what="phase")
         # first target, then the breakeven stop
@@ -440,6 +450,19 @@ async def test_slow_dashboard_cannot_block_the_engine(world):
         assert q not in w.e.subscribers
 
 
+async def test_candles_are_ascending_with_matching_indicators(world):
+    async with world() as w:
+        await w.login()
+        for tf in ("5", "60", "240"):
+            d = (await w.c.get(f"/market/ETHUSDT/candles?tf={tf}&limit=300")).json()
+            t, c = [x[0] for x in d["candles"]], [x[4] for x in d["candles"]]
+            assert len(t) == 300 and {b - a for a, b in zip(t, t[1:], strict=False)} == {TF_MS[tf]}
+            assert abs(t[-1] + TF_MS[tf] / 2 - time.time() * 1000) <= TF_MS[tf]  # ends with the forming candle
+            assert d["ema20"][0] is None and min(c[-60:]) <= d["ema20"][-1] <= max(c[-60:])
+        assert (await w.c.get("/market/NOPEUSDT/candles")).status_code == 404
+        assert (await w.c.get("/market/ETHUSDT/candles?tf=7")).status_code == 422
+
+
 async def test_websocket_needs_session_and_same_origin(world):
     async with world() as w:
         await w.login()
@@ -471,3 +494,10 @@ async def test_signals_are_persisted_with_reasons(world):
         assert s[0].status == "not traded" and s[0].data["detail"] and s[0].data["features"]
         assert not await w.e.db.rows(select(PositionRow)) and not await w.e.db.rows(select(OrderRow))
         assert await w.e.db.rows(select(SystemEvent))
+
+
+@pytest.mark.parametrize("tf", ["5", "15", "30"])
+async def test_correlation_exists_on_every_base_timeframe(world, tf):
+    async with world(base_tf=tf) as w:
+        a = [w.e.analysis[x] for x in w.e.universe.eligible]
+        assert all(x["btc_corr"] is not None and x["cluster"] is not None for x in a)

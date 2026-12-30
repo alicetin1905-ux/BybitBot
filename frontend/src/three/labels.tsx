@@ -1,0 +1,44 @@
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useId, type ReactNode } from 'react'
+import * as THREE from 'three'
+import { create } from 'zustand'
+
+/** DOM labels drawn over the canvas. One projector moves them all, independent of the 3D scene graph. */
+interface Item { at: () => THREE.Vector3 | null | undefined; lift: number; node: ReactNode; top: boolean }
+const useLabels = create<{ items: Record<string, Item> }>()(() => ({ items: {} }))
+const els = new Map<string, HTMLDivElement>()
+
+export function Label({ at, lift = 0, top = false, children }: { at: Item['at']; lift?: number; top?: boolean; children: ReactNode }) {
+  const id = useId()
+  useEffect(() => { useLabels.setState((s) => ({ items: { ...s.items, [id]: { at, lift, node: children, top } } })) })
+  useEffect(() => () => useLabels.setState((s) => { const { [id]: _, ...items } = s.items; return { items } }), [id])
+  return null
+}
+
+const v = new THREE.Vector3()
+export function Projector() {
+  const size = useThree((s) => s.size)
+  useFrame(({ camera }) => {
+    for (const [id, it] of Object.entries(useLabels.getState().items)) {
+      const el = els.get(id), p = it.at()
+      if (!el) continue
+      if (!p) { el.style.visibility = 'hidden'; continue }
+      v.copy(p); v.y += it.lift; v.project(camera)
+      const hide = v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05
+      el.style.visibility = hide ? 'hidden' : 'visible'
+      if (!hide) el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
+    }
+  })
+  return null
+}
+
+export function LabelLayer() {
+  const items = useLabels((s) => s.items)
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {Object.entries(items).map(([id, it]) => (
+        <div key={id} ref={(e) => { if (e) els.set(id, e); else els.delete(id) }} className="absolute top-0 left-0" style={{ visibility: 'hidden', zIndex: it.top ? 2 : 1 }}>{it.node}</div>
+      ))}
+    </div>
+  )
+}
