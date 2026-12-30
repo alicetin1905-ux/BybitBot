@@ -122,7 +122,10 @@ def test_metrics_known_values():
     m = summarise(tr, [(0, 110), (86_400_000, 99), (2 * 86_400_000, 120)], 100)
     assert m["win_rate"] == .4 and m["profit_factor"] == 1.667 and m["net_pnl"] == 20 and m["avg_r"] == .4
     assert m["max_consecutive_losses"] == 2 and m["max_drawdown"] == .1 and "sharpe" not in m
-    assert m["avg_r_ci95"][0] < 0
+    assert m["avg_r_ci95"] is None  # five trades are too few for a normal interval
+    many = summarise([t | {"r": r} for t, r in zip(tr * 8, [1.0, -1.0] * 20, strict=True)], None, 100)
+    half = 1.96 * (40 / 39) ** .5 / 40 ** .5
+    assert many["avg_r_ci95"] == pytest.approx([-half, half], abs=1e-4)
     assert summarise([], None, 100)["trades"] == 0
 
 

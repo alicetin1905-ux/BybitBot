@@ -1,0 +1,10 @@
+.venv
+data
+logs
+tests
+simulator
+*.db*
+.env*
+**/__pycache__
+.pytest_cache
+.ruff_cache

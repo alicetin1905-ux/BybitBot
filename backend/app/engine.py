@@ -523,7 +523,7 @@ class Engine:
         self.publish({"type": "setups", "setups": [x.as_dict() for x in self.setups]})
         await self.emit("scan", f"scanned {len(syms)} markets in {self.progress['duration_s']}s: {len(self.setups)} setups, "
                                 f"{self.progress['rejected']} without usable data", {"setups": len(self.setups)})
-        best = next((x for x in self.setups if x.status == "valid" and x.symbol not in self.m.rows), None)
+        best = next((x for x in self.setups if x.status == "valid" and x.symbol not in self.m.rows and self._age_ok(x)), None)
         if best:
             self.set_phase("OPPORTUNITY FOUND", best.symbol, 4)
         await self._decide()

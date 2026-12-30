@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import time
 from collections import defaultdict, deque
@@ -26,6 +27,8 @@ class Auth:
         # Without a configured secret, sessions simply do not survive a restart.
         self.key = (s.session_secret.get_secret_value() or secrets.token_hex(32)).encode()
         self.fails: dict[str, deque[float]] = defaultdict(deque)
+        if not s.session_secret.get_secret_value():
+            logging.getLogger("auth").warning("SESSION_SECRET is not set: every restart signs all users out")
         self.revoked: dict[str, float] = {}
 
     def _sig(self, body: str) -> str:

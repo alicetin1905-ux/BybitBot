@@ -39,7 +39,7 @@ def summarise(trades: list[dict], equity: list[tuple[int, float]] | None, start:
             "expectancy": round(float(pnl.mean()), 4), "avg_win": round(float(win.mean()), 2) if len(win) else 0,
             "avg_loss": round(float(loss.mean()), 2) if len(loss) else 0, "avg_r": round(float(r.mean()), 4),
             # A 95% interval that includes zero means: no demonstrated edge.
-            "avg_r_ci95": [round(float(r.mean() - 1.96 * se), 4), round(float(r.mean() + 1.96 * se), 4)] if se else None,
+            "avg_r_ci95": [round(float(r.mean() - 1.96 * se), 4), round(float(r.mean() + 1.96 * se), 4)] if se and n >= 20 else None,
             "max_consecutive_losses": best, "fees": round(float(sum(t["fees"] for t in trades)), 2),
             "funding": round(float(sum(t["funding"] for t in trades)), 2)}
         for k in ("symbol", "side", "strategy", "regime", "exit_reason"):

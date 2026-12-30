@@ -46,7 +46,7 @@ export function MarketTable() {
           <option value="all">All markets</option><option value="setups">With a setup</option><option value="positions">Open positions</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option><option value="risk">Risk or no data</option>
         </select>
         <label className="flex items-center gap-1.5 text-soft"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Include filtered-out markets</label>
-        <span className="num ml-auto text-dim">{rows.length} markets</span>
+        <span className="num ml-auto text-dim">{rows.length} {rows.length === 1 ? 'market' : 'markets'}</span>
       </div>
       <div ref={box} className="num min-h-0 flex-1 overflow-auto" role="table" aria-label="Markets" aria-rowcount={rows.length}>
         <div role="row" className="sticky top-0 z-10 grid min-w-max bg-panel text-[11px] text-dim" style={{ gridTemplateColumns: GRID }}>

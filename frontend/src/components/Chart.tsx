@@ -25,8 +25,8 @@ export function PriceChart({ symbol, height = 260 }: { symbol: string; height?: 
     const k = c.addSeries(CandlestickSeries, { upColor: '#25c281', downColor: '#f0555e', wickUpColor: '#25c281', wickDownColor: '#f0555e', borderVisible: false })
     const v = c.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false })
     c.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-    const line = (color: string, title: string) => c.addSeries(LineSeries, { color, lineWidth: 1, title, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
-    ref.current = { c, k, v, e20: line('#f0a93b', 'EMA 20'), e50: line('#4a94f5', 'EMA 50'), m: createSeriesMarkers(k, []), lines: [] }
+    const line = (color: string) => c.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
+    ref.current = { c, k, v, e20: line('#f0a93b'), e50: line('#4a94f5'), m: createSeriesMarkers(k, []), lines: [] }
     return () => { c.remove(); ref.current = null }
   }, [])
 
