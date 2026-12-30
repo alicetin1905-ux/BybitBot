@@ -9,7 +9,7 @@ dependencies = [
   "anthropic>=1.0",
 ]
 [dependency-groups]
-dev = ["pytest>=8.3", "pytest-asyncio>=0.24", "ruff>=0.7", "pip-audit"]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.24", "pytest-xdist>=3.6", "ruff>=0.7", "pip-audit"]
 [tool.uv]
 package = false
 [tool.pytest.ini_options]

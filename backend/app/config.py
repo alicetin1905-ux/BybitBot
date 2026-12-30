@@ -84,6 +84,8 @@ class Settings(BaseSettings):
 
     dashboard_user: str = "admin"
     dashboard_password: SecretStr = SecretStr("")
+    viewer_user: str = "viewer"  # read-only role; disabled while the password is empty
+    viewer_password: SecretStr = SecretStr("")
     session_secret: SecretStr = SecretStr("")
     session_hours: int = 12
     cookie_secure: bool = True
@@ -128,12 +130,13 @@ class Settings(BaseSettings):
     ai_max_calls_per_hour: int = 120
     ai_review_trades: bool = True
 
+    data_dir: str = "data"  # historical candles for research runs
     alert_webhook_url: SecretStr = SecretStr("")
 
     risk: RiskConfig = Field(default_factory=RiskConfig)
     exits: ExitConfig = Field(default_factory=ExitConfig)
 
-    @field_validator("dashboard_password", "session_secret")
+    @field_validator("dashboard_password", "viewer_password", "session_secret")
     @classmethod
     def _strip(cls, v: SecretStr) -> SecretStr:
         return SecretStr(v.get_secret_value().strip())
