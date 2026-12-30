@@ -35,11 +35,11 @@ def classify(text: str, status: int | None = None) -> str:
 
 
 class ClaudeCodeProvider:
-    single_call = True  # the desk asks for all reports and the decision at once, to spare the subscription
+    subscription = True  # its own hourly limit, and no calls for reviews of closed trades
 
     def __init__(self, s: Settings):
-        self.s, self.model = s, s.ai_model
-        self.sem = asyncio.Semaphore(2)
+        self.s, self.model, self.single_call = s, s.ai_model, s.claude_code_single_call
+        self.sem = asyncio.Semaphore(3)  # six analysts are two rounds, which fits the time limit of the desk
         self.blocked_until, self.blocked_kind = 0.0, ""
 
     def env(self) -> dict[str, str]:

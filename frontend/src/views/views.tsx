@@ -112,7 +112,7 @@ export function SettingsView() {
         <p className="mt-4 mb-1.5 text-soft">Reporting period</p><Period />
       </Section>
       <Section title="Trading limits" icon={Gauge} right="set in the server configuration"><State s={r}>{d && <KV rows={LIMITS.map(([t, k, f]) => [t, f(d.limits[k])])} />}</State></Section>
-      <Section title="Connection" icon={PlugZap}><KV rows={[['Environment', !s ? '–' : s.simulator ? 'Simulator, not Bybit' : s.environment === 'PAPER' ? 'Paper' : 'Bybit Demo'], ['Signed in as', `${user?.user}, ${user?.role}`], ['AI model', s?.ai.enabled ? `on, ${s.ai.calls_last_hour} of ${s.ai.calls_per_hour} calls this hour${s.ai.single_call ? ', through Claude Code' : ''}` : 'off'], ['Scan timeframe', s ? `${s.base_tf} min` : '–'], ['API response time', s ? `${s.latency_ms} ms` : '–'], ['Messages received', String(link?.received ?? 0)], ['Gaps, repeats, invalid', `${link?.gaps ?? 0}, ${link?.duplicates ?? 0}, ${link?.invalid ?? 0}`], ['Reconnects', String(link?.reconnects ?? 0)]]} /></Section>
+      <Section title="Connection" icon={PlugZap}><KV rows={[['Environment', !s ? '–' : s.simulator ? 'Simulator, not Bybit' : s.environment === 'PAPER' ? 'Paper' : 'Bybit Demo'], ['Signed in as', `${user?.user}, ${user?.role}`], ['AI model', s?.ai.enabled ? `on, ${s.ai.calls_last_hour} of ${s.ai.calls_per_hour} calls this hour${s.ai.subscription ? ', through Claude Code' : ''}` : 'off'], ['Scan timeframe', s ? `${s.base_tf} min` : '–'], ['API response time', s ? `${s.latency_ms} ms` : '–'], ['Messages received', String(link?.received ?? 0)], ['Gaps, repeats, invalid', `${link?.gaps ?? 0}, ${link?.duplicates ?? 0}, ${link?.invalid ?? 0}`], ['Reconnects', String(link?.reconnects ?? 0)]]} /></Section>
     </div>
   )
 }

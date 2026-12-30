@@ -126,7 +126,8 @@ class Settings(BaseSettings):
     # claude_code: the Claude Code program on this computer with the operator's own subscription (personal use only)
     claude_code_path: str = "claude"
     claude_code_oauth_token: SecretStr = SecretStr("")  # optional, from `claude setup-token`; otherwise the normal sign-in
-    claude_code_max_calls_per_hour: int = Field(6, ge=1)
+    claude_code_max_calls_per_hour: int = Field(28, ge=1)  # seven per setup, so four setups
+    claude_code_single_call: bool = False  # true: one call per setup, which saves the plan but the analysts are not independent
     ai_model: str = "claude-opus-5-6"
     ai_analyst_effort: Literal["low", "medium", "high"] = "low"
     ai_decision_effort: Literal["low", "medium", "high"] = "medium"

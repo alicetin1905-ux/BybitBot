@@ -53,8 +53,9 @@ For your own use, without Docker. Install Claude Code, run `claude` once and sig
 ```
 AI_PROVIDER=claude_code
 ```
-- One setup costs one call instead of seven, at most `CLAUDE_CODE_MAX_CALLS_PER_HOUR` (6). All six reports come from that one
-  answer, so the analysts are **not independent** of each other. Closed trades are not reviewed.
+- One setup costs seven calls: six analysts that do not see each other's answers, then the decision. At most
+  `CLAUDE_CODE_MAX_CALLS_PER_HOUR` (28, so four setups). Closed trades are not reviewed.
+- `CLAUDE_CODE_SINGLE_CALL=true` asks everything in one call. That saves the plan, but the reports are then **not independent**.
 - Claude Code runs in an empty folder without tools, settings, plugins or MCP servers. It gets only the measured values of the
   setup, and none of the bot's keys. An `ANTHROPIC_API_KEY` is ignored, so nothing is billed per call through it.
 - When the plan's limit is reached the bot stops asking for 30 minutes, after a failed sign-in for 10. Without an AI answer only

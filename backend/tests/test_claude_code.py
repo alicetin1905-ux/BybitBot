@@ -22,15 +22,16 @@ def committee(**kw):
 @pytest.fixture
 def claude(tmp_path, make_settings):
     """Builds a fake program that records what it gets and prints `reply`."""
-    def build(reply=None, code=0, sleep=0, raw=None, **kw):
+    def build(reply=None, code=0, sleep=0, raw=None, answers=None, **kw):  # answers: reply for the final decision
         exe, seen = tmp_path / "claude", tmp_path / "seen"
         out = raw if raw is not None else json.dumps(reply)
+        last = json.dumps(answers) if answers else out
         exe.write_text(f"""#!{sys.executable}
 import json, os, sys, time
 with open({str(seen)!r}, "a") as f:
     f.write(json.dumps({{"argv": sys.argv[1:], "env": dict(os.environ), "cwd": os.getcwd(), "files": os.listdir(), "stdin": sys.stdin.read(), "pid": os.getpid()}}) + "\\n")
 time.sleep({sleep})
-print({out!r})
+print({last!r} if '"decision"' in sys.argv[sys.argv.index('--json-schema') + 1] else {out!r})
 sys.exit({code})
 """)
         exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
@@ -43,19 +44,29 @@ def ok(model):
     return {"is_error": False, "subtype": "success", "result": "", "structured_output": model.model_dump()}
 
 
+async def test_seven_separate_calls(claude):
+    s, seen = claude(ok(rep()), answers=ok(fin()))
+    d = AiDesk(s, make_provider(s))
+    v = await d.analyse("LONG", PAYLOAD)
+    assert v.usable and v.decision == "LONG" and len(v.reports) == 6 and len(seen()) == 7
+    assert len({x["pid"] for x in seen()}) == 7 and d.status()["calls_last_hour"] == 7 and d.status()["calls_per_hour"] == 28
+    assert all(json.loads(x["stdin"]) == PAYLOAD for x in seen()[:6])  # no analyst sees another one's report
+    assert set(json.loads(seen()[6]["stdin"])["reports"]) == set(v.reports) and not d.status()["single_call"]
+
+
 async def test_one_call_gives_all_reports_and_the_decision(claude):
-    s, seen = claude(ok(committee()))
+    s, seen = claude(ok(committee()), claude_code_single_call=True)
     d = AiDesk(s, make_provider(s))
     v = await d.analyse("LONG", PAYLOAD)
     assert v.usable and v.decision == "LONG" and len(v.reports) == 6 and len(seen()) == 1
-    assert d.status()["calls_last_hour"] == 1 and d.status()["calls_per_hour"] == 6 and d.status()["single_call"]
+    assert d.status()["calls_last_hour"] == 1 and d.status()["calls_per_hour"] == 28 and d.status()["single_call"]
     assert json.loads(seen()[0]["stdin"]) == PAYLOAD
 
 
 @pytest.mark.parametrize("kw,want", [({"risk": rep(veto=True)}, "NO_TRADE"), ({"final": fin("SHORT")}, "NO_TRADE"),
                                      ({"trend": rep("SHORT"), "regime": rep("SHORT")}, "NO_TRADE"), ({"final": fin("WAIT")}, "WAIT")])
 async def test_the_same_checks_apply(claude, kw, want):
-    s, _ = claude(ok(committee(**kw)))
+    s, _ = claude(ok(committee(**kw)), claude_code_single_call=True)
     assert (await AiDesk(s, make_provider(s)).analyse("LONG", PAYLOAD)).decision == want
 
 
@@ -94,7 +105,7 @@ async def test_it_stops_asking_after_a_refusal(claude, text):
     for _ in range(3):
         v = await d.analyse("LONG", PAYLOAD)
         assert not v.usable and v.decision == "NO_TRADE"
-    assert len(seen()) == 1
+    assert len(seen()) <= 3  # those already running; nothing after that
 
 
 async def test_timeout_and_shutdown_leave_no_program_behind(claude):
@@ -117,7 +128,7 @@ async def test_timeout_and_shutdown_leave_no_program_behind(claude):
 async def test_missing_program_and_hourly_limit(claude, make_settings):
     s = make_settings(ai_enabled=True, ai_provider="claude_code", claude_code_path="/nowhere/claude")
     assert (await AiDesk(s, make_provider(s)).analyse("LONG", PAYLOAD)).status == "not_installed"
-    s, seen = claude(ok(committee()), claude_code_max_calls_per_hour=2)
+    s, seen = claude(ok(committee()), claude_code_max_calls_per_hour=2, claude_code_single_call=True)
     d = AiDesk(s, make_provider(s))
     assert [(await d.analyse("LONG", PAYLOAD)).status for _ in range(3)] == ["ok", "ok", "budget"]
     assert await d.review({}) is None and len(seen()) == 2

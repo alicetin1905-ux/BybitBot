@@ -101,7 +101,7 @@ def valid_stop(side: str, entry: float, stop: float, proposed: float | None) -> 
 class AiDesk:
     def __init__(self, s: Settings, provider: Provider | None):
         self.s, self.provider = s, provider
-        self.budget = Budget(s.claude_code_max_calls_per_hour if self.single_call else s.ai_max_calls_per_hour)
+        self.budget = Budget(s.claude_code_max_calls_per_hour if self.subscription else s.ai_max_calls_per_hour)
         self.sem = asyncio.Semaphore(6)
         self.last_status = "disabled" if provider is None else "idle"
         self.last_ok = 0.0
@@ -111,6 +111,10 @@ class AiDesk:
     @property
     def single_call(self) -> bool:
         return getattr(self.provider, "single_call", False)
+
+    @property
+    def subscription(self) -> bool:
+        return getattr(self.provider, "subscription", False)
 
     async def _call(self, system: str, payload: dict, schema, effort: str):
         async with self.sem:
@@ -193,7 +197,7 @@ class AiDesk:
 
     async def review(self, payload: dict) -> TradeReviewReport | None:
         # With a subscription the few calls per hour are kept for decisions.
-        if self.provider is None or self.single_call or not self.s.ai_review_trades or not self.budget.take(1):
+        if self.provider is None or self.subscription or not self.s.ai_review_trades or not self.budget.take(1):
             return None
         try:
             return await self._call(REVIEW, payload, TradeReviewReport, self.s.ai_analyst_effort)
@@ -205,4 +209,4 @@ class AiDesk:
         return {"enabled": self.provider is not None, "model": getattr(self.provider, "model", None),
                 "status": self.last_status, "last_ok": self.last_ok or None, "failures": self.failures,
                 "calls_last_hour": self.budget.used(), "calls_per_hour": self.budget.per_hour, "active": self.active,
-                "single_call": self.single_call}
+                "single_call": self.single_call, "subscription": self.subscription}
