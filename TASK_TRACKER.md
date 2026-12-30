@@ -17,3 +17,19 @@
 | 13 | Verify with a real AI model | BLOCKED | No API key here. Owner: set `ANTHROPIC_API_KEY` |
 | 14 | Multi-day soak test | NOT STARTED | Needs a server |
 | 15 | Strategy with a demonstrated edge | NOT STARTED | None found, see TEST_REPORT |
+
+## BTC IMPULSE dashboard
+
+| Phase | State |
+|---|---|
+| 1 Audit and integration document | done, `docs/DASHBOARD_INTEGRATION.md` |
+| 2 Design system | open |
+| 3 Backend gaps | in progress |
+| 4 Panels | open |
+| 5 AI core globe | open |
+| 6 Charts | open |
+| 7 Controls | open |
+| 8 Socket client | open |
+| 9 Polish | open |
+| 10 Tests | open |
+| 11 Validation | open |

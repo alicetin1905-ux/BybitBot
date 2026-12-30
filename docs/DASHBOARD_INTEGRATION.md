@@ -1,0 +1,90 @@
+# Dashboard integration
+
+Written before the redesign (phase 1 of the BTC IMPULSE dashboard brief) and kept in step with the code.
+Ground rule: the browser shows what the backend reports. It computes no signal, no risk decision and no order.
+
+## 1. What exists and is reused
+
+| Area | Source | Used for |
+|---|---|---|
+| Engine state | `Engine.status()` | status bar, phase, scanner totals, AI state |
+| Markets | `Engine.market_row()` | globe nodes, market scanner |
+| Setups | `Setup.as_dict()` | opportunities, planned levels on the chart, AI panel |
+| Positions | `Engine.positions_view()`, reconciled with the exchange about every 3 s | position monitor, globe |
+| Risk | `Engine.risk_view()`, `app/risk/engine.py` | risk monitor. Display only |
+| AI | `AiDesk`, `ai_analyses`, `agent_analyses` | AI intelligence panel, history |
+| Journal | `trades`, `positions.plan`, `trade_reviews`, `order_fills` | trade journal |
+| Equity | `performance_metrics`, one point every 5 minutes | equity curve, KPI history |
+| Audit trail | `system_events`, `risk_events` | activity feed |
+
+## 2. Endpoints per panel
+
+| Panel | REST | WebSocket |
+|---|---|---|
+| Status bar | `/system/status` | `hello`, `status`, `phase` |
+| KPI strip | `/account/summary`, `/performance?days=` | `status.account`, `positions` |
+| Core globe | `/market/scanner` | `markets`, `progress`, `phase`, `setup`, `event` |
+| Scanner funnel | `/market/opportunities` | `progress`, `setups`, `setup`, `status.lists` |
+| AI intelligence | `/ai/analyses`, `/ai/agents` | `ai`, `verdict`, `setup` |
+| Market scanner | `/market/scanner` | `markets` |
+| Chart | `/market/{symbol}/candles`, `/trades?symbol=` | `positions`, `setup` for level lines |
+| Positions | `/positions`, `/positions/{symbol}/history` | `positions` |
+| Risk monitor | `/risk/status` | `event` (kill, risk) |
+| Performance | `/performance?days=` | `event` (position_closed) triggers a reload |
+| Journal | `/trades`, `/trades/{id}` | same |
+| Activity feed | `/system/events` | `event` |
+| Controls | `/system/start, pause, resume, stop, emergency-stop`, `/orders/cancel-all`, `/positions/close-all`, `/positions/{symbol}/close` | `event` (control), `status` |
+
+## 3. Gaps found, and how each is closed
+
+| Gap | Resolution |
+|---|---|
+| Messages carry no sequence number or time | Every message gets `seq`, `ts` and the `boot` id of the engine process |
+| Events carry no identifier | Every event gets `id` (`boot-number`); stored events keep it in `data.event_id` |
+| Steps between scan and order are not reported | New events: `scan_started`, `scan_analysed` (batch), `ai_started`, `ai_decision`, `risk_check` (passed or failed), `order_confirmed`, `trading_halted`, `trading_unblocked`, `stream_reconnected`, `security` |
+| Open interest missing from market rows | Added. Null when the exchange does not send it |
+| Long and short candidates not counted | `lists.long`, `lists.short`, `lists.top` |
+| Chart has only EMA and no 3m | 3m offered; VWAP, ATR, RSI and MACD calculated by the same functions the strategies use |
+| Performance statistics ignore the period | The period now applies to trades and equity |
+| No history behind KPI cards | `/performance` returns daily results; the cards draw recorded equity |
+| No execution engine state | `status.execution` |
+| No correlation analyst | A sixth analyst reads the measured correlations. It can veto like the others |
+| Login and command attempts not audited | `security` events without passwords or tokens |
+
+## 4. Message envelope
+
+```json
+{"type": "...", "seq": 1042, "ts": 1790000000.12, "boot": "a1b2c3d4", "...": "payload"}
+```
+
+`seq` increases by one for every published message and restarts with a new `boot`. The client
+1. drops a message whose shape is invalid, and counts it;
+2. ignores `seq` values it has already processed;
+3. on a gap or a new `boot` reloads the state over REST;
+4. treats 5 s without a message as stale (the backend sends `status` every second), and reconnects after 15 s;
+5. reconnects with growing delay (1 s to 15 s, with jitter). `hello` then replaces the state completely.
+
+While the connection is down or stale the values are dimmed, labelled "not current", and controls are disabled. The engine does not depend on any dashboard.
+
+## 5. Globe layout
+
+Rules, all in `frontend/src/three/layout.ts`:
+
+- **Longitude** is the correlation group. Groups come from the hourly return correlation matrix; each gets a sector whose width follows its number of members. Markets in groups of one or two share the last sector.
+- **Latitude** is the rank of the correlation with BTC inside the sector: north is most correlated.
+- **Size** is `log10` of 24h turnover, normalised between 1M and 10B USDT.
+- **Height above the surface** is the setup score. Markets without a setup lie on the surface.
+- **Colour**: gold is one of the three best valid setups; amber is elevated risk (unstable, high volatility or no data); green and red are trend; blue is neutral.
+- When fewer than half of the markets have a group, the view is labelled "Visual market universe" and position carries no meaning.
+
+Motion with meaning: a flash is an analysed market, a sweep is a running scan, a beam is a valid setup or a position, travelling light is an order. The slow rotation of globe and rings is decoration and stops with "reduced motion".
+
+## 6. What is deliberately not shown
+
+- The AI confidence is the model's own statement after rule-based discounts. It is not calibrated, and the panel says so.
+- Sharpe appears from 30 daily results, confidence intervals from 20 trades. Below that the field gives the reason.
+- "Size" is not a probability of profit, and neither is the score.
+
+## 7. Order of work
+
+1 audit and this document, 2 design system, 3 backend gaps, 4 panels, 5 globe, 6 charts, 7 controls, 8 socket client, 9 polish, 10 tests, 11 validation. Progress is in `TASK_TRACKER.md`.
