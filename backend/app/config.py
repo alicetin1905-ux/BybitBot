@@ -107,7 +107,7 @@ class Settings(BaseSettings):
     min_score_without_ai: float = 70
     max_ai_candidates: int = 4
     min_ai_confidence: float = 0.55
-    enabled_strategies: list[str] = ["trend", "breakout", "pullback", "momentum", "reversal"]
+    enabled_strategies: list[str] = ["trend", "breakout", "momentum"]  # pullback and reversal did worst in walk-forward
     entry_order: Literal["auto", "market", "limit"] = "auto"
     limit_entry_timeout_s: float = 0  # 0 = one base bar, as modelled in the backtest
     max_entry_drift_r: float = 0.25
