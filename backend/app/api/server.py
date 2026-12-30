@@ -116,6 +116,7 @@ class NewBacktest(BaseModel):
     min_score: float = Field(70, ge=0, le=100)
     symbols: list[str] = Field(default_factory=list, max_length=100)
     dataset: Literal["mt4", "recent"] = "mt4"
+    tf: Literal["15", "30", "60"] = "60"  # the archive holds 15m candles, so 5m cannot be studied
 
 
 public = APIRouter()

@@ -68,7 +68,11 @@ class Market:
             n = min(i + 1, limit * TF_MS[tf] // M15 + 3)
             a = np.vstack([self.path(k) for k in range(i - n + 1, i + 1)])
             a = a[a[:, 0] <= now]
-            a = a if tf == "1" else resample(a, "1", tf)
+            if tf != "1":
+                live = a[a[:, 0] >= now // TF_MS[tf] * TF_MS[tf]]  # like Bybit, the last candle is still forming
+                a = resample(a[a[:, 0] < live[0, 0]], "1", tf)
+                a = np.vstack([a, [live[0, 0], live[0, 1], live[:, 2].max(), live[:, 3].min(), self.price(now),
+                                   live[:, 5].sum(), live[:, 6].sum()]])
         else:
             if tf not in self.cache:
                 self.cache[tf] = self.rows if tf == "15" else resample(self.rows, "15", tf)

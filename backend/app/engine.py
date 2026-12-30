@@ -646,6 +646,8 @@ class Engine:
     async def _consider(self, x: Setup) -> None:
         """AI analysis, independent risk check, execution check, order. Any doubt ends in no trade."""
         g, sym = x.signal, x.symbol
+        if sym in self.m.rows:
+            return await self._finish(x, "in position", "a position or entry is already open in this market")
         if not self._age_ok(x):
             return await self._finish(x, "expired", "signal bar closed too long ago")
         traded = await self.db.rows(select(PositionRow).where(PositionRow.symbol == sym, PositionRow.signal_id.is_not(None))

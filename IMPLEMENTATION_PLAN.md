@@ -11,7 +11,7 @@
 | 7 Backtest + paper | Costed simulation, walk-forward | `app/backtest/` | 4, 6 | Runs on real data with same logic as live | Unrealistic fills |
 | 8 2D dashboard | All panels on real APIs | `frontend/src` | 2-7 | Loading/empty/error/stale states | Decorative buttons |
 | 9 3D | Core, universe, portfolio | `frontend/src/three` | 8 | Hundreds of nodes, driven by backend state | Fake activity |
-| 10 Integration | End-to-end, failure recovery | `backend/tests/test_e2e*.py` | all | Full pipeline; restart without duplicates | - |
+| 10 Integration | End-to-end, failure recovery | `backend/tests/test_system.py`, `frontend/e2e/` | all | Full pipeline; restart without duplicates | - |
 | 11 Deployment | Docker, backup, guides | `docker-compose.yml`, `docs/` | 10 | Images build, restart recovery | - |
 
 Status is tracked in `TASK_TRACKER.md`. A task is COMPLETE only after its tests pass.

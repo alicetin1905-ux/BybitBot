@@ -13,7 +13,7 @@ export function Positions({ onClose }: { onClose?: (s: string) => void }) {
           <td className="font-medium">{base(p.symbol)}</td><td><SideTag side={p.side} /> {p.leverage}x</td><td>{usd(p.notional, 0)}</td><td>{price(p.entry)}</td><td>{price(p.mark)}</td>
           <td>{p.stop ? price(p.stop) : <span className="text-warn">none</span>}</td><td>{price(p.targets?.[p.tp_done])}</td><td className={tone(p.upl)}>{signed(p.upl)}</td><td className={tone(p.r)}>{signed(p.r)}</td><td>{usd(p.risk)}</td><td>{usd(p.margin, 0)}</td>
           <td>{p.strategy ?? '–'}</td><td className={p.managed ? '' : 'text-warn'}>{!p.managed ? 'not opened by the engine' : p.closing ? 'closing' : p.state === 'OPEN' ? `${p.tp_done}/3 targets` : 'entry pending'}</td>
-          <td>{onClose && p.managed && p.state === 'OPEN' && <button onClick={(e) => { e.stopPropagation(); onClose(p.symbol) }} className="rounded border border-line px-2 py-0.5 hover:bg-bg">Close</button>}</td>
+          <td className="sticky right-0 bg-panel">{onClose && p.managed && p.state === 'OPEN' && <button onClick={(e) => { e.stopPropagation(); onClose(p.symbol) }} className="rounded border border-line px-2 py-0.5 hover:bg-bg">Close</button>}</td>
         </tr>
       ))}
     </Table>

@@ -29,6 +29,8 @@ frontend can be closed or crash without any effect on trading.
 | Write-ahead intent with deterministic `orderLinkId` | After a timeout or crash we look the order up; never blindly resubmit |
 | Risk engine is a pure function | AI and strategies can only propose; only the risk engine produces a quantity |
 | Capital base = starting balance + the bot's own PnL, capped at account equity | A demo wallet holds far more than 2,000 USDT; sizing must not use it |
+| 1H base timeframe by default | On shorter bars fees and slippage take too large a share of one R (docs/TEST_REPORT.md) |
+| Simulator and Bybit data cannot share a database | Simulated results must never look like demo results |
 | No Redis | Single process; in-memory state plus PostgreSQL is enough. Add it only if the scanner is split out |
 
 ## Order lifecycle

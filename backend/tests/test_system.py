@@ -450,6 +450,15 @@ async def test_slow_dashboard_cannot_block_the_engine(world):
         assert q not in w.e.subscribers
 
 
+def test_simulator_serves_the_forming_candle_at_any_moment():
+    m, now = make_sim(1).markets["BTCUSDT"], Sim().now() // TF_MS["60"] * TF_MS["60"]
+    for tf in ("1", "5", "15", "60"):
+        for minute in range(0, 60, 1):
+            t = now + minute * 60_000 + 30_000
+            k = m.klines(tf, t, None, None, 50)
+            assert len(k) == 50 and k[-1, 0] == t // TF_MS[tf] * TF_MS[tf] and set(np.diff(k[:, 0])) == {TF_MS[tf]}
+
+
 async def test_candles_are_ascending_with_matching_indicators(world):
     async with world() as w:
         await w.login()
@@ -461,6 +470,28 @@ async def test_candles_are_ascending_with_matching_indicators(world):
             assert d["ema20"][0] is None and min(c[-60:]) <= d["ema20"][-1] <= max(c[-60:])
         assert (await w.c.get("/market/NOPEUSDT/candles")).status_code == 404
         assert (await w.c.get("/market/ETHUSDT/candles?tf=7")).status_code == 422
+
+
+async def test_study_runs_in_its_own_process(world, tmp_path, monkeypatch):
+    (tmp_path / "mt4").mkdir()
+    for k in range(2):
+        np.save(tmp_path / "mt4" / f"T{k}USDT.npy", walk(200 * 96, seed=k, liquid=True))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    async with world(base_tf="5") as w:  # the engine's timeframe must not leak into the study
+        await w.login()
+        d = [time.strftime("%Y-%m-%d", time.gmtime(1_699_920_000 + x * 86400)) for x in (0, 190)]
+        b = {"kind": "single", "start": d[0], "end": d[1], "min_score": 40}
+        for bad in ({"tf": "5"}, {"start": d[1], "end": d[0]}, {"strategies": ["nope"]}):
+            assert (await w.c.post("/backtests", json=b | bad)).status_code == 422
+        r = await w.c.post("/backtests", json=b)
+        assert r.status_code == 202 and (await w.c.post("/backtests", json=b)).status_code == 409
+
+        async def done():
+            x = (await w.c.get(f"/backtests/{r.json()['id']}")).json()
+            return x if x["status"] != "RUNNING" else None
+        x = await until(done, 40, "study")
+        assert x["status"] == "DONE", x["error"]
+        assert x["config"]["tf"] == "60" and x["results"]["full"]["trades"] > 0
 
 
 async def test_websocket_needs_session_and_same_origin(world):

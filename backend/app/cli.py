@@ -115,7 +115,10 @@ def study(s: Settings, c: dict, workers: int) -> dict[str, dict]:
     data = archive.load(Path(s.data_dir) / c.get("dataset", "mt4"), c.get("symbols") or None)
     if not data:
         raise FileNotFoundError(f"no candles in {s.data_dir}/{c.get('dataset', 'mt4')}: run the download command first")
-    p = prepare(data, c.get("tf") or s.base_tf)
+    tf = c.get("tf") or s.base_tf
+    if int(tf) < 15:
+        raise ValueError(f"the archive holds 15m candles; a {tf}m study is not possible, choose 15, 30 or 60")
+    p = prepare(data, tf)
     a, b = max(research.ms(start), p.t0), min(research.ms(end), p.t1)
     base = {"min_score": c.get("min_score", 70), "strategies": c.get("strategies") or list(LIBRARY)}
     if c["kind"] == "walk_forward":

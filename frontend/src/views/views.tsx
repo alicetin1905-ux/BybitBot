@@ -104,9 +104,10 @@ function NewRun({ onDone }: { onDone: () => void }) {
   return (
     <form className="mb-3 flex flex-wrap items-end gap-3 text-soft" onSubmit={async (e) => {
       e.preventDefault(); const f = new FormData(e.currentTarget); setErr('')
-      try { await post('/backtests', { kind: f.get('kind'), start: f.get('start'), end: f.get('end'), min_score: Number(f.get('min_score')) }); onDone() } catch (x) { setErr((x as ApiError).message) }
+      try { await post('/backtests', { kind: f.get('kind'), start: f.get('start'), end: f.get('end'), tf: f.get('tf'), min_score: Number(f.get('min_score')) }); onDone() } catch (x) { setErr((x as ApiError).message) }
     }}>
       <label>Study<select name="kind" className={inp}><option value="single">Single run</option><option value="walk_forward">Walk-forward</option><option value="sensitivity">Sensitivity</option></select></label>
+      <label>Timeframe<select name="tf" defaultValue="60" className={inp}><option value="15">15m</option><option value="30">30m</option><option value="60">1H</option></select></label>
       <label>From<input type="date" name="start" required defaultValue="2023-01-01" className={inp} /></label><label>To<input type="date" name="end" required defaultValue="2024-11-01" className={inp} /></label>
       <label>Minimum score<input type="number" name="min_score" min={0} max={100} defaultValue={70} className={`${inp} w-24`} /></label>
       <button className="rounded border border-line px-3 py-1.5 text-ink hover:bg-raised">Run study</button>{err && <span role="alert" className="text-warn">{err}</span>}

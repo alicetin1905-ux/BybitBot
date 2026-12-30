@@ -9,7 +9,7 @@
 | R5 | Unprotected position | Large loss | Stop attached to entry, verified, re-attached, else emergency close | Low |
 | R6 | Lookahead bias | False confidence | Causality tests; next-bar-open fills; stop-first intrabar rule | Low |
 | R7 | Survivorship bias | Optimistic results | Archive includes delisted symbols, but the 15m set is Bybit's own selection of 23 | Medium |
-| R8 | AI outage, bad output, prompt injection | Wrong entries | Schema validation, only numeric features in prompts, AI can only veto or lower confidence | Low |
+| R8 | AI outage, bad output, prompt injection | Wrong entries | Schema validation, only numeric features in prompts, AI can veto, or move the stop within bounds before the risk engine sizes the trade | Low |
 | R9 | API secret leak | Account abuse | `SecretStr`, log redaction, `.env` ignored, never returned by API | Low |
 | R10 | Dashboard abuse | Unauthorised control | Login, HttpOnly SameSite cookie, custom header on writes, rate-limited login | Low; TLS is required |
 | R11 | Highly correlated alts | Cluster loss | Correlated-group risk cap 2% | Medium |
