@@ -432,18 +432,19 @@ def indicators(r: np.ndarray) -> dict:
 
 
 @api.get("/market/{symbol}/candles")
-async def candles(symbol: str, req: Request, e: Engine = Depends(ready), tf: str = "60", limit: int = Query(500, ge=50, le=1000)):
+async def candles(symbol: str, req: Request, e: Engine = Depends(ready), tf: str = "60", limit: int = Query(500, ge=50, le=1000),
+                  end: int | None = Query(None, ge=0)):
     known(symbol, e)
     if tf not in TF_MS:
         raise HTTPException(422, f"tf must be one of {list(TF_MS)}")
-    cache, key = req.app.state.candles, (symbol, tf, limit)
+    cache, key = req.app.state.candles, (symbol, tf, limit, end)
     if key not in cache or time.time() - cache[key][0] > 3:
         try:
-            raw = await e.rest.klines(symbol, tf, limit)
+            raw = await e.rest.klines(symbol, tf, limit, end=end)
             rows, src = np.array([[float(x) for x in k] for k in raw]), "exchange"
             closed = len(parse_klines(raw, tf, e.rest.now_ms()))
         except (BybitError, TransportError, ValueError) as x:
-            rows = e.store.get(symbol, tf).rows[-limit:].copy() if tf in (*e.tfs, "1") else np.empty((0, 7))
+            rows = e.store.get(symbol, tf).rows[-limit:].copy() if tf in (*e.tfs, "1") and end is None else np.empty((0, 7))
             src, closed = "cache", len(rows)
             if not len(rows):
                 raise HTTPException(502, "candles are unavailable") from x

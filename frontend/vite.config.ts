@@ -13,5 +13,5 @@ export default defineConfig({
   plugins: [react(), tailwind()],
   server: { port: 5173, proxy: api },
   preview: { port: 4173, proxy: api },
-  build: { chunkSizeWarningLimit: 1100 },
+  build: { chunkSizeWarningLimit: 1100, assetsInlineLimit: 0 }, // the content policy allows no data: fonts,
 })

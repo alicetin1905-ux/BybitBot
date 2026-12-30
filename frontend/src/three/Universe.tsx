@@ -1,12 +1,11 @@
-import { Line } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { base, num, signed } from '../lib/format'
-import { live, matches, useStore } from '../lib/store'
+import { base, num, price, signed, spct } from '../lib/format'
+import { live, matches, sets, useStore } from '../lib/store'
 import type { Market } from '../lib/types'
 import { Label } from './labels'
-import { brightness, COLORS, nodeColor, positions, radius, type Layout } from './layout'
+import { brightness, calm, COLORS, hasGroups, nodeColor, positions, R, radius, type Layout } from './layout'
 
 const MAX = 1000
 const white = new THREE.Color('#dbe7ff')
@@ -14,26 +13,25 @@ const white = new THREE.Color('#dbe7ff')
 /** Where every node currently is; other scene parts attach to these vectors. */
 export const nodeAt = new Map<string, THREE.Vector3>()
 
-export function Universe({ mode, glow }: { mode: Layout; glow: boolean }) {
+export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: boolean; detail: number; names: number }) {
   const version = useStore((s) => s.version)
-  const { markets, filter, query, group, selected, positions: held, setups, select } = useStore()
+  const { markets, filter, query, group, selected, positions: held, setups, select, favorites, status } = useStore()
   const list = useMemo(() => [...markets.values()].filter((m) => m.eligible || held.some((p) => p.symbol === m.symbol)).slice(0, MAX), [version, held.length])
   const target = useMemo(() => positions(list, mode), [list, mode])
   const heldBy = useMemo(() => new Map(held.map((p) => [p.symbol, p.side])), [held])
-  const setupSet = useMemo(() => new Set(setups.map((s) => s.symbol)), [setups])
-  const shown = useMemo(() => {
-    const h = new Set(heldBy.keys())
-    return list.map((m) => matches(m, filter, query, h, setupSet))
-  }, [list, filter, query, heldBy, setupSet])
+  const topKey = status?.lists.top?.join()
+  const x = useMemo(() => sets({ positions: held, setups, favorites, status }), [held, setups, favorites, topKey])
+  const shown = useMemo(() => list.map((m) => matches(m, filter, query, x)), [list, filter, query, x])
+  const still = useMemo(calm, [])
 
   const mesh = useRef<THREE.InstancedMesh>(null)
   const halo = useRef<THREE.Points>(null)
   const [hover, setHover] = useState<Market | null>(null)
   const style = useMemo(() => list.map((m, i) => ({
-    color: new THREE.Color(nodeColor(m, heldBy.get(m.symbol))).multiplyScalar(shown[i] ? brightness(m, heldBy.has(m.symbol)) : 0.1),
+    color: new THREE.Color(nodeColor(m, heldBy.get(m.symbol), x.top.has(m.symbol))).multiplyScalar(shown[i] ? brightness(m, heldBy.has(m.symbol)) : 0.1),
     r: radius(m) * (shown[i] ? 1 : 0.55), on: shown[i],
     pulse: m.status === 'analyzing' || heldBy.has(m.symbol),
-  })), [list, shown, heldBy])
+  })), [list, shown, heldBy, x])
 
   const haloGeo = useMemo(() => {
     const g = new THREE.BufferGeometry()
@@ -60,14 +58,14 @@ export function Universe({ mode, glow }: { mode: Layout; glow: boolean }) {
       p.lerp(tmp.t.set(...to), k)
       const s = style[i]
       // A flash means that the backend has just reported this market as analysed.
-      const flash = Math.max(0, 1 - (now - (live.scanned.get(m.symbol) ?? -1e9)) / 900)
-      const r = s.r * (1 + 0.5 * flash + (s.pulse ? 0.12 * Math.sin(clock.elapsedTime * 4) : 0) + (m.symbol === selected ? 0.35 : 0))
+      const flash = Math.max(0, 1 - (now - (live.scanned.get(m.symbol)?.at ?? -1e9)) / 900)
+      const r = s.r * (1 + 0.5 * flash + (s.pulse && !still ? 0.12 * Math.sin(clock.elapsedTime * 4) : 0) + (m.symbol === selected ? 0.4 : 0))
       tmp.o.position.copy(p); tmp.o.scale.setScalar(r); tmp.o.updateMatrix()
       im.setMatrixAt(i, tmp.o.matrix)
       im.setColorAt(i, tmp.c.copy(s.color).lerp(white, flash * 0.7))
       hp.setXYZ(i, p.x, p.y, p.z)
       ht.setXYZ(i, tmp.c.r, tmp.c.g, tmp.c.b)
-      hs.setX(i, s.on ? r * (s.pulse || m.score != null ? 6 : 3.2) : 0)
+      hs.setX(i, s.on ? r * (s.pulse || x.top.has(m.symbol) ? 7 : m.score != null ? 5 : 3) : 0)
     })
     im.count = list.length
     haloGeo.setDrawRange(0, list.length)
@@ -80,10 +78,11 @@ export function Universe({ mode, glow }: { mode: Layout; glow: boolean }) {
   const pick = (e: ThreeEvent<PointerEvent | MouseEvent>) => (e.instanceId != null ? list[e.instanceId] : undefined)
   const best = useMemo(() => setups.filter((s) => !heldBy.has(s.symbol)).slice(0, 5), [setups, heldBy])
   const labels = new Map<string, React.ReactNode>()
-  for (const s of best) labels.set(s.symbol, <Tag c={s.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(s.symbol)} ${s.side} ${s.score.toFixed(0)}`} sub={s.status} />)
+  for (const m of [...list].sort((a, b) => b.turnover - a.turnover).slice(0, names)) labels.set(m.symbol, <span className="num text-[10px] text-soft" style={{ textShadow: '0 0 4px #000, 0 0 8px #000' }}>{base(m.symbol)}</span>)
+  for (const s of best) labels.set(s.symbol, <Tag c={x.top.has(s.symbol) ? COLORS.gold : s.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(s.symbol)} ${s.side} ${s.score.toFixed(0)}`} sub={s.status} />)
   for (const p of held) labels.set(p.symbol, <Tag solid c={p.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(p.symbol)} ${p.side} ${signed(p.upl)}`} sub={p.state === 'OPEN' ? 'position' : 'entry pending'} />)
   if (selected && markets.has(selected)) labels.set(selected, <Tag solid c={COLORS.ink} t={base(selected)} sub="selected" />)
-  if (hover) labels.set(hover.symbol, <Tag solid c={COLORS.ink} t={base(hover.symbol)} sub={`${hover.regime ?? 'no data'} · score ${num(hover.score, 0)}`} />)
+  if (hover) labels.set(hover.symbol, <Tag solid c={COLORS.ink} t={base(hover.symbol)} sub={`${price(hover.price)}  ${spct(hover.change)}  ${hover.regime ?? 'no data'}${hover.score == null ? '' : `, score ${num(hover.score, 0)}`}`} />)
 
   return (
     <group>
@@ -93,7 +92,7 @@ export function Universe({ mode, glow }: { mode: Layout; glow: boolean }) {
         onPointerMove={(e) => { e.stopPropagation(); setHover(pick(e) ?? null) }}
         onPointerOut={() => setHover(null)}
       >
-        <icosahedronGeometry args={[1, 2]} />
+        <icosahedronGeometry args={[1, detail]} />
         <meshStandardMaterial roughness={0.35} metalness={0.15} emissive="#ffffff" emissiveIntensity={0.05} />
       </instancedMesh>
       {glow && (
@@ -106,44 +105,61 @@ export function Universe({ mode, glow }: { mode: Layout; glow: boolean }) {
           />
         </points>
       )}
-      {group && <Clusters list={list} target={target} />}
-      {[...labels].map(([s, n]) => <Follow key={s} symbol={s}>{n}</Follow>)}
+      {mode === 'globe' && <Stems list={list} target={target} />}
+      {mode === 'globe' && hasGroups(list) && <Clusters list={list} target={target} strong={group} />}
+      {[...labels].map(([s, n]) => <Follow key={s} symbol={s} front={mode === 'globe' && s !== selected && s !== hover?.symbol}>{n}</Follow>)}
     </group>
   )
 }
 const UNI = { k: { value: 420 } }
 
-function Follow({ symbol, children }: { symbol: string; children: React.ReactNode }) {
-  return <Label at={() => nodeAt.get(symbol)} lift={1.1} top>{children}</Label>
+function Follow({ symbol, front, children }: { symbol: string; front: boolean; children: React.ReactNode }) {
+  return <Label front={front} at={() => nodeAt.get(symbol)} lift={0.8} top>{children}</Label>
 }
 
 export function Tag({ c, t, sub, solid }: { c: string; t: string; sub?: string; solid?: boolean }) {
   return (
-    <div className="num rounded px-1.5 py-0.5 text-[11px] leading-tight whitespace-nowrap" style={{ background: solid ? '#0d1117f2' : '#0d1117a8', borderLeft: `2px solid ${c}` }}>
+    <div className="num rounded px-1.5 py-0.5 text-[11px] leading-tight whitespace-nowrap" style={{ background: solid ? '#0a0f17f2' : '#0a0f17b8', borderLeft: `2px solid ${c}` }}>
       <div className="font-medium text-ink">{t}</div>
       {sub && <div className="text-[10px] text-soft">{sub}</div>}
     </div>
   )
 }
 
-/** Spokes from each cluster centre to its members. Clusters come from the hourly return correlation matrix. */
-function Clusters({ list, target }: { list: Market[]; target: Map<string, [number, number, number]> }) {
+const line = (pts: THREE.Vector3[]) => new Float32Array(pts.flatMap((p) => [p.x, p.y, p.z]))
+function Segments({ data, color, opacity }: { data: Float32Array; color: string; opacity: number }) {
+  const geo = useMemo(() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(data, 3)); return g }, [data])
+  useEffect(() => () => geo.dispose(), [geo])
+  return <lineSegments geometry={geo} frustumCulled={false} raycast={() => null}><lineBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} /></lineSegments>
+}
+
+/** A line from the surface to each market with a setup: its length is the score. */
+function Stems({ list, target }: { list: Market[]; target: Map<string, [number, number, number]> }) {
+  const data = useMemo(() => line(list.filter((m) => m.score != null).flatMap((m) => { const p = new THREE.Vector3(...target.get(m.symbol)!); return [p.clone().setLength(R), p] })), [list, target])
+  return data.length ? <Segments data={data} color={COLORS.gold} opacity={0.7} /> : null
+}
+
+/** Arcs from the largest market of a correlation group to its members. Groups come from the hourly return correlation matrix. */
+function Clusters({ list, target, strong }: { list: Market[]; target: Map<string, [number, number, number]>; strong: boolean }) {
   const groups = useMemo(() => {
     const g = new Map<number, Market[]>()
     for (const m of list) if (m.cluster != null && m.cluster >= 0) g.set(m.cluster, [...(g.get(m.cluster) ?? []), m])
-    return [...g].sort((a, b) => b[1].length - a[1].length).filter(([, ms]) => ms.length > 2).slice(0, 7).map(([id, ms]) => {
-      const p = ms.map((m) => new THREE.Vector3(...target.get(m.symbol)!))
-      const c = p.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(p.length)
-      return { id, n: ms.length, lead: [...ms].sort((a, b) => b.turnover - a.turnover)[0], c, seg: p.flatMap((x) => [c, x]) }
+    return [...g].sort((a, b) => b[1].length - a[1].length).filter(([, ms]) => ms.length > 2).slice(0, 8).map(([id, ms]) => {
+      const [lead, ...rest] = [...ms].sort((a, b) => b.turnover - a.turnover), a = new THREE.Vector3(...target.get(lead.symbol)!)
+      const seg = rest.slice(0, 14).flatMap((m) => {
+        const b = new THREE.Vector3(...target.get(m.symbol)!), lift = R + 0.3 + a.angleTo(b) * 1.4
+        const at = (t: number) => a.clone().normalize().lerp(b.clone().normalize(), t).setLength(R + 0.2 + (lift - R) * Math.sin(Math.PI * t))
+        return Array.from({ length: 12 }, (_, i) => [at(i / 12), at((i + 1) / 12)]).flat()
+      })
+      return { id, n: ms.length, lead, a, seg }
     })
   }, [list, target])
+  const data = useMemo(() => line(groups.flatMap((g) => g.seg)), [groups])
   if (!groups.length) return null
-  return <>{groups.map((g) => (
-    <group key={g.id}>
-      <Line points={g.seg} segments color={COLORS.info} transparent opacity={0.28} lineWidth={1} raycast={() => null} />
-      <Label at={() => g.c}>
-        <Tag c={COLORS.info} t={`${base(g.lead.symbol)} group`} sub={`${g.n} correlated markets`} />
-      </Label>
-    </group>
-  ))}</>
+  return (
+    <>
+      <Segments data={data} color={COLORS.info} opacity={strong ? 0.55 : 0.13} />
+      {strong && groups.map((g) => <Label key={g.id} front at={() => g.a} lift={-0.6}><Tag c={COLORS.info} t={`${base(g.lead.symbol)} group`} sub={`${g.n} markets move together`} /></Label>)}
+    </>
+  )
 }

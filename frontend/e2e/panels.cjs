@@ -1,0 +1,80 @@
+// Every panel against the numbers of the backend. Changes nothing.
+// node e2e/panels.cjs <url> <password> [viewer password] [screenshot folder]
+const { run } = require('./lib.cjs')
+const shots = process.argv[5]
+run(async ({ url, password, check, browser, page, login, tab, seen, api, until, quality }) => {
+  const b = await browser(), p = await page(b), external = []
+  p.on('request', (r) => { if (!r.url().startsWith(url) && !/^(data|blob):/.test(r.url())) external.push(r.url()) })
+  const shot = (n, q = p) => shots && q.screenshot({ path: `${shots}/${n}.png` })
+  await quality(p, 'low')
+  await p.goto(url); await p.fill('[name=password]', 'wrong'); await p.click('button:has-text("Sign in")')
+  check('wrong password is refused', await seen(p, 'wrong user name or password'))
+  await login(p, 'admin', password)
+  check('no secret in browser storage', await p.evaluate(() => !/password|secret|session|key/i.test(JSON.stringify({ ...localStorage, ...sessionStorage }) + document.cookie)))
+  check('all status lights are current', await until(() => p.evaluate(() => { const l = [...document.querySelectorAll('[aria-label="System status"] [data-level]')]; return l.length === 8 && l.every((x) => x.dataset.level !== 'unknown') })))
+
+  // Figures: each card must equal what the REST interface returns, within the movement between two readings.
+  await p.waitForTimeout(2500)
+  const kpi = (k) => p.locator(`[data-kpi="${k}"]`).first().textContent().then((t) => (/\d/.test(t) ? parseFloat(t.replace(/[,+%x]/g, '').replace('−', '-')) : null))
+  const a = await api(p, '/account/summary'), perf = await api(p, '/performance?days=7'), st = await api(p, '/system/status')
+  for (const [k, v, tol] of [['Account balance', a.balance, 0.02], ['Equity', a.equity, 3], ['Available', a.available, 3], ['Realized today', a.daily_realised, 0.02], ['Unrealized today', a.daily_open, 3], ['Total PnL', a.total_pnl, 3],
+    ['Win rate', perf.metrics.win_rate == null ? null : perf.metrics.win_rate * 100, 0.06], ['Profit factor', perf.metrics.profit_factor, 0.006], ['Max drawdown', perf.metrics.max_drawdown == null ? null : perf.metrics.max_drawdown * 100, 0.1], ['Active positions', a.open_positions, 0], ['Total exposure', a.exposure.gross_x, 0.02], ['Risk usage', st.risk.usage * 100, 3]]) {
+    const ui = await until(async () => { const x = await kpi(k); return (v == null ? x === null : x !== null && Math.abs(x - v) <= tol) ? { x } : null }, 4000)
+    check(`card ${k}`, ui, `shown ${ui ? ui.x : await kpi(k)}, backend ${v == null ? 'none' : v.toFixed(2)}`)
+  }
+  const l = st.lists, scan = await p.locator('section[aria-label="AI market scanner"]').innerText()
+  check('scanner counts', [l.discovered, l.eligible].every((n) => scan.includes(String(n))), `${l.discovered} discovered, ${l.eligible} eligible, ${l.long} long, ${l.short} short`)
+  check('seven AI agents', (await p.locator('[data-agent]').count()) === 7)
+  const shown = await p.locator('section[aria-label="Live activity"] li').evaluateAll((x) => x.map((e) => [e.dataset.event, e.innerText]))
+  const stored = new Set((await api(p, '/system/events?limit=500')).map((e) => e.data?.event_id)), real = shown.filter(([, t]) => !/Scanner started|Instruments analyzed|Scan finished|AI analysis started|Risk event/.test(t)) // progress lines are sent but not stored
+  check('activity shows backend events only', real.length > 0 && real.every(([k]) => stored.has(k)) && new Set(shown.map(([k]) => k)).size === shown.length, `${shown.length} shown, ${real.length} compared with the database`)
+  check('risk state', (await p.locator('section[aria-label="Risk monitor"]').innerText()).toUpperCase().includes(st.risk.state), st.risk.state)
+  await shot('command')
+
+  const chart = p.locator('[aria-label*="candlestick chart"] canvas')
+  check('chart follows the backend', await until(() => chart.count()))
+  for (const s of ['VWAP', 'RSI', 'MACD', 'ATR']) await p.click(`[aria-label=Studies] button:text-is("${s}")`)
+  await p.waitForTimeout(400); check('indicator legend', await seen(p, 'ATR 14') && await seen(p, 'Signal'))
+  const asked = []; p.on('request', (r) => { const m = /candles\?tf=(\w+)/.exec(r.url()); if (m) asked.push(m[1]) })
+  for (const t of ['1m', '3m', '5m', '15m', '30m', '1H', '4H', '1D']) { await p.click(`[aria-label=Timeframe] button:text-is("${t}")`); await p.waitForTimeout(150) }
+  check('all timeframes load', ['1', '3', '5', '15', '30', '60', '240', 'D'].every((t) => asked.includes(t)), [...new Set(asked)].join(' '))
+
+  await tab(p, 'Markets'); const rows = p.locator('[role=row]'), total = l.eligible
+  await p.waitForTimeout(400); const n = await rows.count(); check('table is virtualised', n > 10 && n < 80, `${n} of ${total} rows rendered`)
+  await p.fill('[aria-label="Search markets"]', 'BTC'); await p.waitForTimeout(300); check('search', (await rows.count()) === 2)
+  await p.click('[aria-label="Add BTC to favorites"]'); await p.fill('[aria-label="Search markets"]', ''); await p.selectOption('[aria-label="Filter markets"]', 'favorites'); await p.waitForTimeout(300)
+  check('favorites', (await rows.count()) === 2)
+  await rows.nth(1).click(); check('selection opens details with a chart', await until(() => p.locator('[aria-label^="BTCUSDT candlestick"] canvas').count())); await p.waitForTimeout(1200); await shot('markets')
+  const px = await p.evaluate(() => [...document.querySelectorAll('[aria-label^="BTCUSDT candlestick"] canvas')].reduce((k, c) => { const d = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : []; for (let i = 0; i < d.length; i += 4) if ((d[i] === 31 && d[i + 1] === 201) || (d[i] === 242 && d[i + 1] === 85)) k++; return k }, 0))
+  check('candles are drawn', px > 300, `${px} candle pixels`)
+  await p.selectOption('[aria-label="Filter markets"]', 'all'); await p.selectOption('[aria-label="Minimum volume"]', '1000000000'); await p.waitForTimeout(300)
+  const big = (await api(p, '/market/scanner')).rows.filter((r) => r.eligible && r.turnover >= 1e9).length, said = parseInt(await p.locator('text=/^\\d+ markets?$/').innerText())
+  check('volume filter', Math.abs(big - said) <= 1, `${said} shown, backend ${big}`); await p.selectOption('[aria-label="Minimum volume"]', '0')
+  await p.click('[role=columnheader] button:has-text("24h")'); await p.waitForTimeout(300)
+  const v = (await p.locator('[role=row] [role=cell]:nth-child(4)').allTextContents()).slice(0, 8).map((x) => parseFloat(x.replace('−', '-'))); check('sort', v.length > 5 && v.every((x, i) => !i || x <= v[i - 1]), v.join(' '))
+
+  const pos = await api(p, '/positions'); await tab(p, 'Positions')
+  if (pos.length) { await p.click('button:text-is("Details")'); check('position details with exchange fills', await seen(p, 'Fills on the exchange') && await until(() => p.locator('dialog tbody tr').count())); await p.waitForTimeout(1200); await shot('position'); await p.keyboard.press('Escape') }
+  else check('empty position list is stated', await seen(p, 'No open positions'))
+  check('order list', await until(() => p.locator('section[aria-label=Orders] tbody tr').count()))
+  await tab(p, 'Journal'); const trades = await api(p, '/trades?limit=1000')
+  check('journal lists every trade', await until(async () => (await p.locator('tbody tr').count()) === Math.min(100, Math.max(1, trades.length))), `${trades.length} trades`)
+  if (trades.length) {
+    await p.fill('[aria-label="Search trades"]', trades[0].symbol.slice(0, 6)); await p.waitForTimeout(200); check('journal search', (await p.locator('tbody tr').count()) === trades.filter((t) => t.symbol.includes(trades[0].symbol.slice(0, 6))).length)
+    await p.click('button:text-is("Review")'); check('trade review has a historical chart and fills', await seen(p, 'How it ended') && await until(() => p.locator('dialog [aria-label*="candlestick"] canvas').count())); await p.waitForTimeout(1500); await shot('trade')
+    check('trade chart loads without error', !(await p.locator('dialog [role=alert]').count())); await p.keyboard.press('Escape')
+  }
+  for (const [t, text] of [['AI', 'Decision history'], ['Risk', 'Kill switches'], ['Performance', 'Equity curve'], ['Strategy lab', 'does not show an edge']]) { await tab(p, t); check(`${t} view`, await seen(p, text)); await p.waitForTimeout(900); await shot(t.replace(' ', '')) }
+
+  const state = await p.context().storageState()
+  for (const [name, w, h] of [['large desktop', 2560, 1440], ['laptop', 1366, 768], ['tablet', 820, 1180], ['phone', 390, 844]]) {
+    const q = await page(b, { viewport: { width: w, height: h }, isMobile: w < 900, hasTouch: w < 900, storageState: state }); await quality(q, 'low'); await q.goto(url); await q.waitForSelector('[data-kpi]'); await q.waitForTimeout(3500)
+    const bad = await q.evaluate(() => document.documentElement.scrollWidth - innerWidth), views = []
+    for (const t of ['Markets', 'Positions', 'AI', 'Risk', 'Performance', 'Journal', 'Strategy lab']) { await tab(q, t); await q.waitForTimeout(250); if ((await q.evaluate(() => { const m = document.querySelector('main'); return m.scrollWidth - m.clientWidth })) > 1) views.push(t) }
+    check(`${name}: no sideways scroll`, bad <= 0 && !views.length, views.join(', '))
+    check(`${name}: emergency stop visible`, await q.locator('header button:has-text("Stop")').first().isVisible().catch(() => false) || await q.locator('header button:has-text("Emergency stop")').isVisible())
+    await tab(q, 'Command'); await q.waitForTimeout(2500); await shot(name.replace(' ', '-'), q); await q.context().close()
+  }
+  const anon = await page(b); await anon.goto(url); check('login is required', await anon.locator('[name=password]').waitFor().then(() => true))
+  check('no requests to other hosts', !external.length, [...new Set(external)].join(' ').slice(0, 200))
+})

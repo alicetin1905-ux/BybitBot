@@ -1,102 +1,173 @@
 import { CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time } from 'lightweight-charts'
+import { ChartCandlestick } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../lib/api'
-import { TF } from '../lib/format'
+import { base, price as fmt, spct, TF, tone } from '../lib/format'
 import { useStore } from '../lib/store'
-import type { Setup, Trade } from '../lib/types'
+import type { Trade } from '../lib/types'
+import { Section } from './ui'
 
+const UP = '#1fc98b', DOWN = '#f2555c'
 const THEME = {
-  layout: { background: { color: 'transparent' }, textColor: '#a4adbb', fontSize: 11, attributionLogo: true },
-  grid: { vertLines: { color: '#171e29' }, horzLines: { color: '#171e29' } },
-  rightPriceScale: { borderColor: '#232b38' }, timeScale: { borderColor: '#232b38', timeVisible: true }, crosshair: { mode: 0 },
+  layout: { background: { color: 'transparent' }, textColor: '#a3b1c2', fontSize: 11, fontFamily: "'JetBrains Mono Variable', monospace", attributionLogo: true, panes: { separatorColor: '#1c2736', separatorHoverColor: '#37485f' } },
+  grid: { vertLines: { color: '#111a27' }, horzLines: { color: '#111a27' } },
+  rightPriceScale: { borderColor: '#1c2736' }, timeScale: { borderColor: '#1c2736', timeVisible: true }, crosshair: { mode: 0 },
 } as const
-interface Candles { candles: number[][]; ema20: (number | null)[]; ema50: (number | null)[]; source: string }
+type Ind = 'ema20' | 'ema50' | 'vwap' | 'atr' | 'rsi' | 'macd' | 'macd_signal' | 'macd_hist'
+interface Candles { candles: number[][]; indicators: Record<Ind, (number | null)[]>; source: string }
+/** Overlay colours passed the palette check for colour blindness against the dark surface. */
+const LINES: Partial<Record<Ind, [string, string]>> = { ema20: ['#c08a28', 'EMA 20'], ema50: ['#3b82f6', 'EMA 50'], vwap: ['#db4c86', 'VWAP'], rsi: ['#3b82f6', 'RSI 14'], atr: ['#3b82f6', 'ATR 14'], macd: ['#3b82f6', 'MACD'], macd_signal: ['#c08a28', 'Signal'] }
+const STUDIES = { ema: ['ema20', 'ema50'], vwap: ['vwap'], rsi: ['rsi'], macd: ['macd_hist', 'macd', 'macd_signal'], atr: ['atr'] } as const satisfies Record<string, readonly Ind[]>
+type Study = keyof typeof STUDIES | 'volume'
+const NAMES: [Study, string][] = [['volume', 'Volume'], ['ema', 'EMA'], ['vwap', 'VWAP'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR']]
+interface Levels { entry: number | null; entryName: string; stop: number | null; targets: number[] | null; done: number; exit?: number; solid: boolean }
 
-export function PriceChart({ symbol, height = 260 }: { symbol: string; height?: number }) {
+export function PriceChart({ symbol, trade, fill, height = 260 }: { symbol: string; trade?: Trade & { position?: any }; fill?: boolean; height?: number }) {
   const box = useRef<HTMLDivElement>(null)
-  const ref = useRef<{ c: IChartApi; k: ISeriesApi<'Candlestick'>; v: ISeriesApi<'Histogram'>; e20: ISeriesApi<'Line'>; e50: ISeriesApi<'Line'>; m: ISeriesMarkersPluginApi<Time>; lines: IPriceLine[] } | null>(null)
+  const ref = useRef<{ c: IChartApi; k: ISeriesApi<'Candlestick'>; s: Map<string, ISeriesApi<any>>; m: ISeriesMarkersPluginApi<Time>; lines: IPriceLine[] } | null>(null)
+  const last = useRef<Candles | null>(null)
   const baseTf = useStore((s) => s.status?.base_tf) ?? '60'
-  const [tf, setTf] = useState(baseTf), [error, setError] = useState(''), [ready, setReady] = useState(false)
-  const pos = useStore((s) => s.positions.find((p) => p.symbol === symbol))
-  const setup = useStore((s) => s.setups.find((x) => x.symbol === symbol))
+  const [tf, setTf] = useState(() => (trade ? fit(trade) : baseTf)), [error, setError] = useState(''), [ready, setReady] = useState(false)
+  const [on, setOn] = useState<Study[]>(['volume', 'ema'])
+  const [hover, setHover] = useState<number[] | null>(null)
+  const pos = useStore((s) => (trade ? undefined : s.positions.find((p) => p.symbol === symbol))), setup = useStore((s) => (trade ? undefined : s.setups.find((x) => x.symbol === symbol)))
 
   useEffect(() => {
     const c = createChart(box.current!, { ...THEME, autoSize: true })
-    const k = c.addSeries(CandlestickSeries, { upColor: '#25c281', downColor: '#f0555e', wickUpColor: '#25c281', wickDownColor: '#f0555e', borderVisible: false })
-    const v = c.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false })
-    c.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-    const line = (color: string) => c.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
-    ref.current = { c, k, v, e20: line('#f0a93b'), e50: line('#4a94f5'), m: createSeriesMarkers(k, []), lines: [] }
+    const k = c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false })
+    ref.current = { c, k, s: new Map(), m: createSeriesMarkers(k, []), lines: [] }
+    c.subscribeCrosshairMove((e) => { const t = e.time as number | undefined; setHover(t == null ? null : last.current?.candles.find((r) => r[0] / 1000 === t) ?? null) })
     return () => { c.remove(); ref.current = null }
   }, [])
 
+  const paint = () => {
+    const x = ref.current, d = last.current
+    if (!x || !d) return
+    const t = (ms: number) => (ms / 1000) as Time
+    x.k.setData(d.candles.map((r) => ({ time: t(r[0]), open: r[1], high: r[2], low: r[3], close: r[4] })))
+    x.s.get('volume')?.setData(d.candles.map((r) => ({ time: t(r[0]), value: r[5], color: r[4] >= r[1] ? UP + '55' : DOWN + '55' })))
+    for (const [n, s] of x.s) if (n !== 'volume') s.setData(d.candles.flatMap((r, i) => { const v = d.indicators[n as Ind][i]; return v == null ? [] : [{ time: t(r[0]), value: v, ...(n === 'macd_hist' && { color: v >= 0 ? UP + '88' : DOWN + '88' }) }] }))
+  }
+
+  // Series follow the chosen studies; RSI, MACD and ATR each get their own pane and scale.
+  useEffect(() => {
+    const x = ref.current!
+    for (const s of x.s.values()) x.c.removeSeries(s)
+    x.s.clear()
+    const quiet = { priceLineVisible: false, lastValueVisible: false }
+    if (on.includes('volume')) {
+      x.s.set('volume', x.c.addSeries(HistogramSeries, { ...quiet, priceScaleId: 'vol', priceFormat: { type: 'volume' } }))
+      x.c.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } })
+    }
+    let pane = 0
+    for (const [st, ids] of Object.entries(STUDIES) as [keyof typeof STUDIES, readonly Ind[]][]) {
+      if (!on.includes(st)) continue
+      const p = st === 'ema' || st === 'vwap' ? 0 : ++pane
+      for (const id of ids) x.s.set(id, id === 'macd_hist' ? x.c.addSeries(HistogramSeries, quiet, p) : x.c.addSeries(LineSeries, { ...quiet, color: LINES[id]![0], lineWidth: 1, crosshairMarkerVisible: false, lastValueVisible: p > 0 }, p))
+      if (st === 'rsi') for (const v of [30, 70]) x.s.get('rsi')!.createPriceLine({ price: v, color: '#37485f', lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' })
+    }
+    x.c.panes().forEach((p, i) => p.setStretchFactor(i ? 1 : 3.2))
+    precision(x, last.current)
+    paint()
+  }, [on])
+
   useEffect(() => {
     let off = false, first = true
-    setReady(false)
+    setReady(false); last.current = null
+    const end = trade ? `&end=${Math.min(Date.now(), Date.parse(trade.closed_at) + 60 * STEP[tf])}` : ''
     const load = async () => {
       try {
-        const [d, trades] = await Promise.all([get<Candles>(`/market/${symbol}/candles?tf=${tf}&limit=500`), get<Trade[]>(`/trades?symbol=${symbol}&limit=50`)])
+        const [d, trades] = await Promise.all([get<Candles>(`/market/${symbol}/candles?tf=${tf}&limit=${trade ? 300 : 500}${end}`), trade ? [trade] : get<Trade[]>(`/trades?symbol=${symbol}&limit=50`)])
         const x = ref.current
         if (off || !x) return
-        const t = (ms: number) => (ms / 1000) as Time
-        const p = d.candles.at(-1)?.[4] ?? 1, digits = Math.max(0, Math.min(10, 4 - Math.floor(Math.log10(Math.abs(p)))))
-        x.k.applyOptions({ priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits } })
-        x.k.setData(d.candles.map((r) => ({ time: t(r[0]), open: r[1], high: r[2], low: r[3], close: r[4] })))
-        x.v.setData(d.candles.map((r) => ({ time: t(r[0]), value: r[5], color: r[4] >= r[1] ? '#25c28155' : '#f0555e55' })))
-        for (const [s, a] of [[x.e20, d.ema20], [x.e50, d.ema50]] as const) s.setData(d.candles.flatMap((r, i) => (a[i] == null ? [] : [{ time: t(r[0]), value: a[i]! }])))
-        const start = d.candles[0]?.[0] ?? 0, step = (d.candles[1]?.[0] ?? 0) - start || 1
-        const at = (iso: string) => t(start + Math.floor((Date.parse(iso) - start) / step) * step)
+        last.current = d
+        precision(x, d); paint()
+        const start = d.candles[0]?.[0] ?? 0, step = STEP[tf]
+        const at = (iso: string) => ((start + Math.floor((Date.parse(iso) - start) / step) * step) / 1000) as Time
         const mk: SeriesMarker<Time>[] = trades.filter((q) => Date.parse(q.opened_at) > start).flatMap((q) => [
-          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#e8ecf2', text: q.side },
-          { time: at(q.closed_at), position: 'inBar', shape: 'circle', color: q.net_pnl >= 0 ? '#25c281' : '#f0555e', text: `${q.r_multiple >= 0 ? '+' : ''}${q.r_multiple.toFixed(1)}R` },
-        ])
+          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#e9f0f7', text: `${q.side.toLowerCase()} entry` },
+          { time: at(q.closed_at), position: 'inBar', shape: 'circle', color: q.net_pnl >= 0 ? UP : DOWN, text: `exit ${q.r_multiple >= 0 ? '+' : ''}${q.r_multiple.toFixed(1)}R` }])
+        const p = useStore.getState().positions.find((y) => y.symbol === symbol)
+        if (!trade && p?.opened_at && Date.parse(p.opened_at) > start) mk.push({ time: at(p.opened_at), position: p.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: p.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#d9ae55', text: '' })
         x.m.setMarkers(mk.sort((a, b) => (a.time as number) - (b.time as number)))
-        if (first) { x.c.timeScale().setVisibleLogicalRange({ from: d.candles.length - 110, to: d.candles.length + 4 }); first = false }
-        setError(d.source === 'cache' ? 'The exchange did not answer. Showing stored candles.' : ''); setReady(true)
+        if (first) { x.c.timeScale().setVisibleLogicalRange({ from: d.candles.length - (trade ? 200 : 110), to: d.candles.length + 4 }); first = false }
+        setError(d.source === 'cache' ? 'The exchange did not answer. These are stored candles.' : ''); setReady(true)
       } catch (e: any) { if (!off) { setError(e.message); setReady(true) } }
     }
     void load()
-    const i = setInterval(() => { if (!document.hidden) void load() }, 5000)
+    const i = trade ? undefined : setInterval(() => { if (!document.hidden) void load() }, 3000)
     return () => { off = true; clearInterval(i) }
   }, [symbol, tf])
 
-  const levels = pos ? { entry: pos.entry, stop: pos.stop, targets: pos.targets, done: pos.tp_done } : setup ? planned(setup) : null
+  const plan = trade?.position?.plan
+  const levels: Levels | null = trade ? { entry: trade.entry, entryName: 'Entry', stop: trade.position?.initial_stop ?? null, targets: plan?.targets ?? null, done: 0, exit: trade.exit, solid: true }
+    : pos ? { entry: pos.entry, entryName: pos.state === 'OPEN' ? 'Average entry' : 'Entry order', stop: pos.stop, targets: pos.targets, done: pos.tp_done, solid: pos.state === 'OPEN' }
+      : setup ? { entry: setup.entry, entryName: 'Planned entry', stop: setup.stop, targets: setup.targets, done: 0, solid: false } : null
   const key = JSON.stringify(levels)
   useEffect(() => {
     const x = ref.current
     if (!x) return
     x.lines.forEach((l) => x.k.removePriceLine(l)); x.lines = []
     if (!levels) return
-    const add = (p: number | null | undefined, color: string, title: string) => { if (p) x.lines.push(x.k.createPriceLine({ price: p, color, title, lineWidth: 1, lineStyle: pos ? 0 : 2, axisLabelVisible: true })) }
-    add(levels.entry, '#e8ecf2', pos ? 'Entry' : 'Planned entry'); add(levels.stop, '#f0555e', 'Stop')
-    levels.targets?.forEach((t, i) => { if (i >= levels.done) add(t, '#25c281', `Target ${i + 1}`) })
+    const add = (p: number | null | undefined, color: string, title: string) => { if (p) x.lines.push(x.k.createPriceLine({ price: p, color, title, lineWidth: 1, lineStyle: levels.solid ? 0 : 2, axisLabelVisible: true })) }
+    add(levels.entry, '#e9f0f7', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#d9ae55', 'Exit')
+    levels.targets?.forEach((t, i) => { if (i >= levels.done) add(t, UP, `TP${i + 1}`) })
   }, [key, symbol])
 
+  const legend = on.flatMap((s) => (s === 'volume' ? [] : STUDIES[s])).filter((i) => LINES[i])
   return (
-    <div>
-      <div className="mb-1 flex items-center gap-1 text-[11px]">
-        {Object.entries(TF).map(([k, n]) => <button key={k} aria-pressed={tf === k} onClick={() => setTf(k)} className={`rounded px-1.5 py-0.5 ${tf === k ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{n}</button>)}
-        <span className="ml-auto flex gap-2 text-dim"><span><i className="mr-1 inline-block h-0.5 w-3 bg-warn align-middle" />EMA 20</span><span><i className="mr-1 inline-block h-0.5 w-3 bg-info align-middle" />EMA 50</span></span>
+    <div className={fill ? 'flex h-full flex-col' : ''}>
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <div role="group" aria-label="Timeframe" className="flex">{Object.entries(TF).map(([k, n]) => <button key={k} aria-pressed={tf === k} onClick={() => setTf(k)} className={`rounded px-1.5 py-0.5 ${tf === k ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{n}</button>)}</div>
+        <div role="group" aria-label="Studies" className="flex">{NAMES.map(([k, n]) => <button key={k} aria-pressed={on.includes(k)} onClick={() => setOn(on.includes(k) ? on.filter((y) => y !== k) : [...on, k])} className={`rounded px-1.5 py-0.5 ${on.includes(k) ? 'text-info' : 'text-dim hover:text-ink'}`}>{n}</button>)}</div>
       </div>
-      <div className="relative" style={{ height }}>
-        <div ref={box} className="h-full" role="img" aria-label={`${symbol} candlestick chart, ${TF[tf]}`} />
+      <div className={`relative ${fill ? 'min-h-0 flex-1' : ''}`} style={fill ? undefined : { height }}>
+        <div ref={box} className="absolute inset-0" role="img" aria-label={`${symbol} candlestick chart, ${TF[tf]}`} />
+        <div className="num pointer-events-none absolute top-1 left-1 z-10 flex flex-wrap gap-x-3 text-[10px] text-soft">
+          {hover && <span>O {fmt(hover[1])} H {fmt(hover[2])} L {fmt(hover[3])} C {fmt(hover[4])}</span>}
+          {legend.map((i) => <span key={i}><i className="mr-1 inline-block h-0.5 w-3 align-middle" style={{ background: LINES[i]![0] }} />{LINES[i]![1]}</span>)}
+        </div>
         {!ready && <div className="absolute inset-0 grid place-items-center text-soft">Loading candles…</div>}
       </div>
       {error && <p role="alert" className="mt-1 text-[11px] text-warn">{error}</p>}
     </div>
   )
 }
-const planned = (s: Setup) => ({ entry: s.entry, stop: s.stop, targets: s.targets, done: 0 })
+const STEP: Record<string, number> = Object.fromEntries(Object.keys(TF).map((k) => [k, (k === 'D' ? 1440 : Number(k)) * 60000]))
+/** Smallest timeframe on which the trade spans no more than about 80 candles. */
+const fit = (t: Trade) => { const ms = Date.parse(t.closed_at) - Date.parse(t.opened_at); return Object.keys(TF).sort((a, b) => STEP[a] - STEP[b]).find((k) => ms / STEP[k] <= 80) ?? 'D' }
+function precision(x: { k: ISeriesApi<'Candlestick'>; s: Map<string, ISeriesApi<any>> }, d: Candles | null) {
+  const p = d?.candles.at(-1)?.[4]
+  if (!p) return
+  const n = Math.max(0, Math.min(10, 4 - Math.floor(Math.log10(Math.abs(p))))), f = { type: 'price' as const, precision: n, minMove: 10 ** -n }
+  x.k.applyOptions({ priceFormat: f })
+  for (const [k, s] of x.s) if (!['volume', 'rsi'].includes(k)) s.applyOptions({ priceFormat: f })
+}
+
+/** Main chart: selected market, otherwise an open position, the best setup, or BTC. */
+export function useChartSymbol() {
+  return useStore((s) => s.selected ?? s.positions[0]?.symbol ?? s.status?.lists.top?.[0] ?? 'BTCUSDT')
+}
+export function ChartPanel({ style }: { style?: React.CSSProperties }) {
+  const symbol = useChartSymbol(), markets = useStore((s) => s.markets)
+  useStore((s) => s.version)
+  const m = markets.get(symbol)
+  return (
+    <Section title={`${base(symbol)} / USDT`} icon={ChartCandlestick} style={style} body="p-2" right={m && <span className="num text-[13px] text-ink">{fmt(m.price)} <span className={tone(m.change)}>{spct(m.change)}</span></span>}>
+      <div className="h-full min-h-[230px]"><PriceChart key={symbol} symbol={symbol} fill /></div>
+    </Section>
+  )
+}
 
 /** Single-series equity line with crosshair. */
-export function EquityChart({ data, height = 200, from }: { data: [number, number][]; height?: number; from: number }) {
+export function EquityChart({ data, height = 220, from }: { data: [number, number][]; height?: number; from: number }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const c = createChart(box.current!, { ...THEME, autoSize: true })
-    const s = c.addSeries(LineSeries, { color: '#4a94f5', lineWidth: 2, priceLineVisible: false })
+    const s = c.addSeries(LineSeries, { color: '#3b82f6', lineWidth: 2, priceLineVisible: false })
     const pts = new Map(data.map(([t, v]) => [Math.floor(t / 1000), v]))
     s.setData([...pts].map(([t, value]) => ({ time: t as Time, value })))
-    s.createPriceLine({ price: from, color: '#5a6577', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
+    s.createPriceLine({ price: from, color: '#7a8a9e', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
     c.timeScale().fitContent()
     return () => c.remove()
   }, [data, from])

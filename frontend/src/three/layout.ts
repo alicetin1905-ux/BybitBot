@@ -1,40 +1,62 @@
 import type { Market } from '../lib/types'
 import { isRisky } from '../lib/store'
 
-export type Layout = 'clusters' | 'factors'
+export type Layout = 'globe' | 'factors'
 export const COLORS = {
-  up: '#25c281', down: '#f0555e', info: '#4a94f5', ai: '#b77bf3', warn: '#f0a93b', off: '#5a6577', ink: '#e8ecf2',
+  up: '#1fc98b', down: '#f2555c', info: '#22cfe6', blue: '#4a8df8', gold: '#e2b45a', ai: '#a48bff', warn: '#f5923a', off: '#5a6a7e', ink: '#e9f0f7', bg: '#05080d',
 }
+export const R = 12 // globe radius
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 
-/** Node positions from measured values only. Missing values sit at the neutral position. */
-export function positions(ms: Market[], mode: Layout): Map<string, [number, number, number]> {
-  const out = new Map<string, [number, number, number]>()
-  const y = (m: Market) => clamp((m.roc10_atr ?? 0) * 1.7, -10, 10)
-  const vol = new Map([...ms].sort((a, b) => (a.atr_pct ?? 0) - (b.atr_pct ?? 0)).map((m, i) => [m.symbol, ms.length > 1 ? i / (ms.length - 1) : 0.5]))
-  if (mode === 'factors') {
-    for (const m of ms) out.set(m.symbol, [(vol.get(m.symbol)! - 0.5) * 44, y(m), ((m.rs_rank ?? 0.5) - 0.5) * -44])
-    return out
+const hash = (t: string) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296 }
+const SMALL = 3 // groups below this size share one sector
+
+/** Do enough markets have a correlation group for their place on the globe to mean something? */
+export function hasGroups(ms: Market[]): boolean {
+  return ms.length > 0 && ms.filter((m) => m.cluster != null && m.btc_corr != null).length >= ms.length / 2
+}
+
+/** Globe: longitude is the correlation group, latitude the rank of the correlation with BTC inside it, height the setup score. */
+function globe(ms: Market[]): Map<string, [number, number, number]> {
+  const out = new Map<string, [number, number, number]>(), n = ms.length
+  if (!n) return out
+  const known = hasGroups(ms), size = new Map<number, number>()
+  for (const m of ms) if (m.cluster != null && m.cluster >= 0) size.set(m.cluster, (size.get(m.cluster) ?? 0) + 1)
+  const key = (m: Market) => (known && m.cluster != null && (size.get(m.cluster) ?? 0) >= SMALL ? m.cluster : 1e9)
+  const groups = new Map<number, Market[]>()
+  for (const m of ms) { const k = key(m), g = groups.get(k); if (g) g.push(m); else groups.set(k, [m]) }
+  let from = 0
+  for (const [, g] of [...groups].sort((a, b) => a[0] - b[0])) {
+    const width = (g.length / n) * Math.PI * 2
+    g.sort((a, b) => (known ? (b.btc_corr ?? 0) - (a.btc_corr ?? 0) : hash(a.symbol) - hash(b.symbol)) || a.symbol.localeCompare(b.symbol))
+    g.forEach((m, i) => {
+      const y = 0.9 - ((i + 0.5) / g.length) * 1.8, a = from + width * (0.06 + 0.88 * ((0.5 + (i + 1) * 0.6180339887) % 1)) // even spread inside the sector
+      const c = Math.sqrt(1 - y * y), r = R + 0.15 + (m.score == null ? 0 : 0.6 + 3 * clamp((m.score - 40) / 60, 0, 1))
+      out.set(m.symbol, [Math.cos(a) * c * r, y * r, Math.sin(a) * c * r])
+    })
+    from += width
   }
-  // One angular sector per correlation cluster; uncorrelated markets (-1) come last.
-  const key = (m: Market) => (m.cluster == null || m.cluster < 0 ? 1e6 : m.cluster)
-  const sorted = [...ms].sort((a, b) => key(a) - key(b) || (a.rs_rank ?? 0.5) - (b.rs_rank ?? 0.5) || a.symbol.localeCompare(b.symbol))
-  sorted.forEach((m, i) => {
-    const a = (i / sorted.length) * Math.PI * 2
-    const r = 9 + 14 * (1 - clamp(m.btc_corr ?? 0, 0, 1)) + 7 * vol.get(m.symbol)!
-    out.set(m.symbol, [Math.cos(a) * r, y(m), Math.sin(a) * r])
-  })
   return out
 }
 
-/** Radius from 24h turnover on a log scale. */
-export const radius = (m: Market) => 0.2 + 0.85 * clamp((Math.log10(Math.max(m.turnover, 1)) - 6.7) / 3.3, 0, 1)
+/** Node positions from measured values only. Missing values sit at the neutral position. */
+export function positions(ms: Market[], mode: Layout): Map<string, [number, number, number]> {
+  if (mode === 'globe') return globe([...ms])
+  const out = new Map<string, [number, number, number]>()
+  const vol = [...ms].sort((a, b) => (a.atr_pct ?? 0) - (b.atr_pct ?? 0) || a.symbol.localeCompare(b.symbol))
+  vol.forEach((m, i) => out.set(m.symbol, [((ms.length > 1 ? i / (ms.length - 1) : 0.5) - 0.5) * 44, clamp((m.roc10_atr ?? 0) * 1.7, -10, 10), ((m.rs_rank ?? 0.5) - 0.5) * -44]))
+  return out
+}
 
-export function nodeColor(m: Market, held?: 'LONG' | 'SHORT'): string {
+/** Radius from 24h turnover: log scale between 1M and 10B USDT. */
+export const radius = (m: Market) => 0.13 + 0.5 * clamp((Math.log10(Math.max(m.turnover, 1)) - 6) / 4, 0, 1)
+
+export function nodeColor(m: Market, held?: 'LONG' | 'SHORT', top?: boolean): string {
   if (m.status === 'analyzing') return COLORS.ai
   if (held) return held === 'LONG' ? COLORS.up : COLORS.down
+  if (top) return COLORS.gold
   if (isRisky(m)) return COLORS.warn
-  return (m.trend ?? 0) > 0 ? COLORS.up : (m.trend ?? 0) < 0 ? COLORS.down : COLORS.info
+  return (m.trend ?? 0) > 0 ? COLORS.up : (m.trend ?? 0) < 0 ? COLORS.down : COLORS.blue
 }
 /** Brightness from the opportunity score; markets without a setup stay dim. */
 export const brightness = (m: Market, held: boolean) => (held ? 1.5 : m.score == null ? 0.5 : 0.7 + 0.8 * clamp((m.score - 40) / 50, 0, 1))
@@ -56,3 +78,14 @@ export function regimeTint(btc: { trend?: number; regime?: string }): string {
   if (/High vol|Unstable|expansion/.test(r)) return COLORS.warn
   return (btc.trend ?? 0) > 0 ? COLORS.up : (btc.trend ?? 0) < 0 ? COLORS.down : COLORS.info
 }
+
+export type Level = 0 | 1 | 2 | 3
+/** What each quality level costs. `fps` caps the frame rate of the lowest level to save battery. */
+export const QUALITY: Record<Level, { dpr: number; dots: number; particles: number; halo: boolean; bloom: boolean; detail: number; names: number; fps: number }> = {
+  0: { dpr: 1, dots: 700, particles: 0, halo: false, bloom: false, detail: 1, names: 4, fps: 24 },
+  1: { dpr: 1.25, dots: 1800, particles: 350, halo: true, bloom: false, detail: 2, names: 8, fps: 0 },
+  2: { dpr: 1.75, dots: 3200, particles: 900, halo: true, bloom: true, detail: 2, names: 10, fps: 0 },
+  3: { dpr: 2, dots: 6000, particles: 2200, halo: true, bloom: true, detail: 3, names: 14, fps: 0 },
+}
+export const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const
+export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches

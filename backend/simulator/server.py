@@ -62,18 +62,21 @@ class Market:
         return float(m[k, 1] + (m[k, 4] - m[k, 1]) * (now % 60_000) / 60_000)
 
     def klines(self, tf: str, now: int, start: int | None, end: int | None, limit: int) -> np.ndarray:
-        i = self._i(now)
-        end = min(end or now, now)
+        end, past = min(end or now, now), False
         if TF_MS[tf] < M15:
+            if end < now // TF_MS[tf] * TF_MS[tf]:  # a window that ended earlier: all of its candles are complete
+                now, past = end // TF_MS[tf] * TF_MS[tf] + TF_MS[tf] - 1, True
+            i = self._i(now)
             n = min(i + 1, limit * TF_MS[tf] // M15 + 3)
             a = np.vstack([self.path(k) for k in range(i - n + 1, i + 1)])
             a = a[a[:, 0] <= now]
             if tf != "1":
                 live = a[a[:, 0] >= now // TF_MS[tf] * TF_MS[tf]]  # like Bybit, the last candle is still forming
                 a = resample(a[a[:, 0] < live[0, 0]], "1", tf)
-                a = np.vstack([a, [live[0, 0], live[0, 1], live[:, 2].max(), live[:, 3].min(), self.price(now),
+                a = np.vstack([a, [live[0, 0], live[0, 1], live[:, 2].max(), live[:, 3].min(), live[-1, 4] if past else self.price(now),
                                    live[:, 5].sum(), live[:, 6].sum()]])
         else:
+            i = self._i(now)
             if tf not in self.cache:
                 self.cache[tf] = self.rows if tf == "15" else resample(self.rows, "15", tf)
             a = self.cache[tf]

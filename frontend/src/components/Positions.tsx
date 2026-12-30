@@ -1,0 +1,80 @@
+import { Layers } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { base, dur, num, orderStatus, pct, price, signed, tone, usd, when } from '../lib/format'
+import { useStore } from '../lib/store'
+import type { Position, Verdict } from '../lib/types'
+import { PriceChart } from './Chart'
+import { VerdictView } from './Intelligence'
+import { KV, Modal, Section, SideTag, State, Table, usePoll } from './ui'
+
+const age = (p: Position, now: number) => (p.opened_at ? dur((now - Date.parse(p.opened_at)) / 1000) : '–')
+const status = (p: Position) => (!p.managed ? 'not opened by the engine' : p.closing ? 'closing' : p.state !== 'OPEN' ? 'entry pending' : p.tp_done ? `${p.tp_done} of 3 targets` : 'open')
+
+const gain = (p: Position) => (p.margin ? `${signed((p.upl / p.margin) * 100, 1)}%` : '–')
+const stop = (p: Position) => (p.stop ? price(p.stop) : <span className="text-warn">none</span>)
+const Two = ({ a, b }: { a: React.ReactNode; b: React.ReactNode }) => <td className="leading-4"><div>{a}</div><div className="text-[11px] text-soft">{b}</div></td>
+
+export function PositionTable({ onClose, full }: { onClose?: (s: string) => void; full?: boolean }) {
+  const { positions: ps, account, select, selected } = useStore()
+  const [open, setOpen] = useState<string | null>(null), [now, setNow] = useState(Date.now())
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(i) }, [])
+  const shown = ps.find((p) => p.symbol === open)
+  const head = full ? ['Market', 'PnL', 'PnL %', 'Entry', 'Mark', 'Size', 'Lev.', 'Margin', 'SL', 'Next TP', 'At risk', 'Share of equity', 'Age', 'Strategy', 'Status', ''] : ['Market', 'PnL', 'Entry / mark', 'SL / TP', 'Risk', '']
+  return (
+    <>
+      <Table head={head} empty={!ps.length && 'No open positions'}>
+        {ps.map((p) => (
+          <tr key={p.symbol} tabIndex={0} onClick={() => select(p.symbol)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) select(p.symbol) }} className={`cursor-pointer hover:bg-raised ${selected === p.symbol ? 'bg-raised' : ''}`}>
+            {full ? <>
+              <td className="font-sans font-medium">{base(p.symbol)} <SideTag side={p.side} /></td><td className={tone(p.upl)}>{signed(p.upl)}</td><td className={tone(p.upl)}>{gain(p)}</td>
+              <td>{price(p.entry)}</td><td>{price(p.mark)}</td><td>{usd(p.notional, 0)}</td><td>{num(p.leverage, 1)}x</td><td>{usd(p.margin, 0)}</td>
+              <td>{stop(p)}</td><td>{price(p.targets?.[p.tp_done])}</td><td>{usd(p.risk)}</td><td>{pct(p.notional / (account.equity || 1), 0)}</td><td>{age(p, now)}</td><td className="font-sans">{p.strategy ?? '–'}</td>
+              <td className={`font-sans ${p.managed ? 'text-soft' : 'text-warn'}`}>{status(p)}</td>
+            </> : <>
+              <Two a={<span className="font-sans font-medium">{base(p.symbol)} <SideTag side={p.side} /></span>} b={`${usd(p.notional, 0)} at ${num(p.leverage, 1)}x`} />
+              <Two a={<span className={tone(p.upl)}>{signed(p.upl)}</span>} b={<span className={tone(p.upl)}>{gain(p)}</span>} />
+              <Two a={price(p.entry)} b={price(p.mark)} /><Two a={stop(p)} b={price(p.targets?.[p.tp_done])} />
+              <Two a={usd(p.risk)} b={<span className={`font-sans ${p.managed ? '' : 'text-warn'}`}>{status(p)}, {age(p, now)}</span>} />
+            </>}
+            <td className={`sticky right-0 bg-panel font-sans ${full ? 'space-x-1' : '[&>button]:my-0.5 [&>button]:block [&>button]:w-full'}`}><button onClick={(e) => { e.stopPropagation(); setOpen(p.symbol) }} className="chip hover:text-ink">Details</button>
+              {onClose && p.managed && p.state === 'OPEN' && <button disabled={p.closing} onClick={(e) => { e.stopPropagation(); onClose(p.symbol) }} className="chip border-down/50 text-down hover:bg-down/15 disabled:opacity-50">Close</button>}</td>
+          </tr>))}
+      </Table>
+      {shown && <Detail p={shown} onDismiss={() => setOpen(null)} onClose={onClose} />}
+      {open && !shown && <Modal title={`${base(open)} is closed`} onClose={() => setOpen(null)}><p className="text-soft">The exchange no longer reports this position. Its result is in the trade journal.</p></Modal>}
+    </>
+  )
+}
+
+interface History { planned_entry: number; initial_stop: number; initial_risk: number; reasons: string[] | null; ai: Verdict | null; orders: any[]; fills: any[] }
+function Detail({ p, onDismiss, onClose }: { p: Position; onDismiss: () => void; onClose?: (s: string) => void }) {
+  const s = usePoll<History>(p.managed ? `/positions/${p.symbol}/history` : null, 8000), d = s.data, equity = useStore((x) => x.account.equity) || 1
+  return (
+    <Modal wide title={<>{base(p.symbol)} <SideTag side={p.side} /> <span className={`num ${tone(p.upl)}`}>{signed(p.upl)} USDT</span></>} onClose={onDismiss}>
+      <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
+        <PriceChart symbol={p.symbol} height={300} />
+        <div className="space-y-3">
+          <KV rows={[['Average entry', price(p.entry)], ['Planned entry', price(d?.planned_entry)], ['Mark', price(p.mark)], ['Stop now', price(p.stop)], ['Initial stop', price(d?.initial_stop)], ...(p.targets ?? []).map((t, i): [string, string] => [`Target ${i + 1}${i < p.tp_done ? ', filled' : ''}`, price(t)]),
+            ['Result so far', `${signed(p.r)}R`], ['Lost if the stop fills', `${usd(p.risk)} USDT, ${pct((p.risk ?? 0) / equity, 1)}`], ['Correlation to BTC', num(p.btc_corr)]]} />
+          <div><h3 className="mb-1">Management</h3><p className="text-soft">{p.management}</p><p className="mt-1 text-[11px] text-dim">Fixed exit rules manage open positions. The AI judges entries only.</p></div>
+          {onClose && p.managed && p.state === 'OPEN' && <button onClick={() => { onDismiss(); onClose(p.symbol) }} className="head w-full rounded-md border border-down/60 py-2 text-down hover:bg-down/15">Close {base(p.symbol)}</button>}
+        </div>
+      </div>
+      {p.managed && <State s={s}>{d && <div className="mt-4 space-y-4">
+        <div><h3 className="mb-1">Why it was opened</h3><p className="mb-2 text-soft">{d.reasons?.join('. ') || '–'}</p>{d.ai && <VerdictView v={d.ai} side={p.side} />}</div>
+        <div><h3 className="mb-1">Fills on the exchange</h3><Fills rows={d.fills} /></div>
+        <div><h3 className="mb-1">Orders</h3><OrderTable rows={d.orders} /></div>
+      </div>}</State>}
+    </Modal>
+  )
+}
+export const Fills = ({ rows }: { rows: any[] }) => <Table head={['Time', 'Side', 'Quantity', 'Price', 'Fee', 'Type']} empty={!rows.length && 'No fills yet'}>{rows.map((f) => <tr key={f.id}><td>{when(f.ts)}</td><td>{f.side}</td><td>{f.qty}</td><td>{price(f.price)}</td><td>{num(f.fee, 4)}</td><td>{f.kind}</td></tr>)}</Table>
+export const OrderTable = ({ rows, market }: { rows: any[]; market?: boolean }) => (
+  <Table head={['Time', ...(market ? ['Market'] : []), 'Purpose', 'Side', 'Type', 'Quantity', 'Price', 'Filled', 'Average', 'Status']}>
+    {rows.map((o) => <tr key={o.id}><td>{when(o.ts)}</td>{market && <td className="font-sans font-medium">{base(o.symbol)}</td>}<td>{o.purpose}</td><td>{o.side}</td><td>{o.type}</td><td>{o.qty}</td><td>{price(o.price)}</td><td>{o.filled_qty}</td><td>{o.avg_price ? price(o.avg_price) : '–'}</td><td data-tip={o.error || undefined} className={`font-sans ${o.status === 'REJECTED' ? 'text-warn' : ''}`}>{orderStatus(o.status)}</td></tr>)}
+  </Table>)
+
+export function Positions({ onClose, style }: { onClose?: (s: string) => void; style?: React.CSSProperties }) {
+  const { positions, set } = useStore()
+  return <Section title={`Open positions (${positions.length})`} icon={Layers} style={style} body="" right={<button className="text-soft hover:text-ink" onClick={() => set({ view: 'positions' })}>All details</button>}><PositionTable onClose={onClose} /></Section>
+}

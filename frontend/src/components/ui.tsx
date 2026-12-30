@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { X, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../lib/api'
+import { useStore } from '../lib/store'
 
 /** Polls a read endpoint. Keeps the last good data and reports the error next to it. */
 export function usePoll<T>(path: string | null, ms = 0) {
@@ -21,14 +23,99 @@ export function usePoll<T>(path: string | null, ms = 0) {
   return { ...s, reload: load }
 }
 
-export function Section({ title, right, children, className = '' }: { title: string; right?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({ title, icon: Icon, right, children, className = '', body = 'p-3', style }: {
+  title: string; icon?: LucideIcon; right?: ReactNode; children: ReactNode; className?: string; body?: string; style?: CSSProperties
+}) {
   return (
-    <section className={`rounded-md border border-line bg-panel ${className}`}>
-      <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <h2 className="text-[13px] font-medium">{title}</h2><div className="text-[11px] text-dim">{right}</div>
+    <section aria-label={title} style={style} className={`surface flex min-h-0 flex-col ${className}`}>
+      <header className="flex min-h-9 shrink-0 items-center gap-2 border-b border-line px-3 py-1.5">
+        {Icon && <Icon aria-hidden size={15} className="shrink-0 text-info" />}
+        <h2 className="text-[13px] whitespace-nowrap">{title}</h2><div className="ml-auto flex min-w-0 items-center gap-2 text-[11px] text-dim">{right}</div>
       </header>
-      <div className="p-3">{children}</div>
+      <div className={`min-h-0 flex-1 overflow-auto ${body}`}>{children}</div>
     </section>
+  )
+}
+/** Segmented choice. */
+export function Seg<T extends string | number>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: [T, string][]; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="glass flex w-fit flex-wrap rounded-md text-[11px]">
+      {items.map(([k, t]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded-[5px] px-2 py-1 ${value === k ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{t}</button>)}
+    </div>
+  )
+}
+export const PERIODS: [number, string][] = [[1, '24h'], [7, '7d'], [30, '30d'], [90, '90d'], [0, 'All']]
+export function Period() {
+  const { days, set } = useStore()
+  return <Seg label="Period" value={days} onChange={(v) => set({ days: v })} items={PERIODS} />
+}
+
+/** One explanation bubble for the whole page: any element with data-tip gets it on hover and on focus. */
+export function Tips() {
+  const [t, set] = useState<{ text: string; x: number; y: number; below: boolean } | null>(null)
+  useEffect(() => {
+    const show = (e: Event) => {
+      const el = (e.target as Element | null)?.closest?.('[data-tip]')
+      const text = el?.getAttribute('data-tip')
+      if (!el || !text) return set(null)
+      const r = el.getBoundingClientRect(), below = r.top < 120
+      set({ text, x: Math.min(innerWidth - 140, Math.max(140, r.left + r.width / 2)), y: below ? r.bottom + 6 : r.top - 6, below })
+    }
+    const hide = () => set(null)
+    document.addEventListener('pointerover', show); document.addEventListener('focusin', show)
+    document.addEventListener('focusout', hide); document.addEventListener('scroll', hide, true)
+    return () => { document.removeEventListener('pointerover', show); document.removeEventListener('focusin', show); document.removeEventListener('focusout', hide); document.removeEventListener('scroll', hide, true) }
+  }, [])
+  if (!t) return null
+  return <div role="tooltip" className="pointer-events-none fixed z-[70] w-max max-w-[270px] rounded-md border border-edge bg-raised px-2.5 py-1.5 text-[12px] whitespace-pre-line text-ink shadow-xl" style={{ left: t.x, top: t.y, transform: `translate(-50%, ${t.below ? '0' : '-100%'})` }}>{t.text}</div>
+}
+
+/** Moves between values that were actually received. It never extrapolates and never starts from zero. */
+export function Animated({ value, format }: { value: number | null | undefined; format: (x: number | null | undefined) => string }) {
+  const el = useRef<HTMLSpanElement>(null), at = useRef<number | null>(null)
+  useEffect(() => {
+    const from = at.current
+    if (!el.current) return
+    if (value == null || from == null || from === value || matchMedia('(prefers-reduced-motion: reduce)').matches) { at.current = value ?? null; el.current.textContent = format(value); return }
+    const t0 = performance.now()
+    let id = 0
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 450), v = k === 1 ? value : from + (value - from) * (1 - (1 - k) ** 3)
+      at.current = v
+      if (el.current) el.current.textContent = format(v)
+      if (k < 1) id = requestAnimationFrame(step)
+    }
+    id = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(id)
+  }, [value, format])
+  return <span ref={el}>{format(at.current ?? value)}</span>
+}
+
+/** Recorded values as a small line. Fewer than two points draw nothing. */
+export function Spark({ data, color = 'var(--color-info)', label }: { data: (number | null | undefined)[]; color?: string; label: string }) {
+  const v = data.filter((x): x is number => x != null && isFinite(x))
+  if (v.length < 2) return <div className="h-5" />
+  const lo = Math.min(...v), hi = Math.max(...v), y = (x: number) => (hi === lo ? 10 : 18 - ((x - lo) / (hi - lo)) * 16)
+  return (
+    <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="h-5 w-full" role="img" aria-label={label}>
+      <polyline points={v.map((x, i) => `${(i / (v.length - 1)) * 100},${y(x)}`).join(' ')} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** Modal frame on the native dialog: focus stays inside and Escape closes it. */
+export function Modal({ title, onClose, children, wide, locked }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; locked?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  return (
+    <dialog ref={ref} aria-labelledby="dlg" onCancel={(e) => { e.preventDefault(); if (!locked) onClose() }} onClick={(e) => { if (e.target === ref.current && !locked) onClose() }}
+      className={`surface m-auto !bg-panel max-h-[88vh] overflow-auto p-0 text-ink backdrop:bg-black/70 ${wide ? 'w-[min(60rem,95vw)]' : 'w-[min(28rem,93vw)]'}`}>
+      <div className="p-5">
+        <div className="mb-3 flex items-start justify-between gap-3"><h2 id="dlg" className="text-base">{title}</h2>
+          <button disabled={locked} aria-label="Close dialog" onClick={onClose} className="text-soft hover:text-ink disabled:opacity-40"><X size={18} /></button></div>
+        {children}
+      </div>
+    </dialog>
   )
 }
 export const Empty = ({ children }: { children: ReactNode }) => <p className="py-3 text-center text-soft">{children}</p>
@@ -44,7 +131,7 @@ export function KV({ rows }: { rows: [string, ReactNode][] }) {
 export function SideTag({ side }: { side: string | null | undefined }) {
   if (!side) return <span className="text-dim">–</span>
   const c = side === 'LONG' ? 'text-up' : side === 'SHORT' ? 'text-down' : 'text-soft'
-  return <span className={`${c} font-medium`}>{side === 'LONG' ? '▲ ' : side === 'SHORT' ? '▼ ' : ''}{side.replace('_', ' ')}</span>
+  return <span className={`${c} font-medium whitespace-nowrap`}>{side === 'LONG' ? '▲ ' : side === 'SHORT' ? '▼ ' : ''}{side.replace('_', ' ')}</span>
 }
 /** Share of a limit that is in use. Amber from 70%, red from 100%, always with the numbers beside it. */
 export function Meter({ label, value, max, text, plain }: { label: string; value: number; max: number; text: string; plain?: boolean }) {
@@ -62,7 +149,7 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
   return (
     <div className="overflow-auto">
       <table className="num w-full text-left whitespace-nowrap">
-        <thead className="sticky top-0 bg-panel text-[11px] text-dim"><tr>{head.map((h, i) => <th key={i} className="px-2 py-1.5 font-normal">{h}</th>)}</tr></thead>
+        <thead className="sticky top-0 z-[1] bg-panel text-[11px] text-dim"><tr>{head.map((h, i) => <th key={i} className="px-2 py-1.5 font-normal">{h}</th>)}</tr></thead>
         <tbody className="[&>tr]:border-t [&>tr]:border-line/60 [&_td]:px-2 [&_td]:py-1.5">{children}</tbody>
       </table>
       {empty && <Empty>{empty}</Empty>}

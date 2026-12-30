@@ -170,6 +170,20 @@ async def test_no_second_entry_in_same_symbol(env):
     assert (await pos(env)).qty == 10
 
 
+async def test_stored_orders_reach_their_final_state(env):
+    """The order list must not show the exit or the targets of a closed trade as still open."""
+    await env.open()
+    await env.syncs()
+    assert {o.status for o in await env.all(OrderRow) if o.purpose != "entry"} == {"New"}
+    env.price(env.m.rows[SYM].plan["targets"][0] + .05)
+    await env.syncs()
+    assert (await env.m.close_all())["ok"]
+    await env.syncs()
+    got = {o.purpose: (o.status, o.filled_qty) for o in await env.all(OrderRow)}
+    assert got["exit"][0] == "Filled" and got["exit"][1] == 6 and got["tp1"][0] == "Filled"
+    assert got["tp2"][0] == got["tp3"][0] == "Cancelled" and got["entry"][0] == "Filled"
+
+
 async def test_limit_entry_fill_and_timeout(env):
     ok, _ = await env.open(limit=True, entry=99.5)
     assert ok and env.m.rows[SYM].state == "PENDING_ENTRY" and await pos(env) is None

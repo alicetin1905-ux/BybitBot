@@ -1,49 +1,85 @@
+import { BookOpen, ChartColumn, ChartLine, Gauge, Layers, ListOrdered } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, post } from '../lib/api'
 import { EquityChart } from '../components/Chart'
-import { Activity } from '../components/Activity'
-import { AiPanel, RiskPanel, useRisk, VerdictView } from '../components/Panels'
-import { KV, Section, State, Table, usePoll } from '../components/ui'
-import { num, pct, signed, spct, tone, usd, when, words } from '../lib/format'
-import type { Verdict } from '../lib/types'
+import { AGENTS, Intelligence, toVerdict, useAnalyses, VerdictView } from '../components/Intelligence'
+import { Journal } from '../components/Journal'
+import { usePerf } from '../components/Kpis'
+import { OrderTable, PositionTable } from '../components/Positions'
+import { RiskMonitor, useRisk } from '../components/Risk'
+import { Empty, KV, Period, Section, Seg, State, Table, usePoll } from '../components/ui'
+import { base, num, pct, signed, spct, tone, usd, when, words } from '../lib/format'
 
-function Tile({ k, v, sub, c = '' }: { k: string; v: string; sub?: string; c?: string }) {
-  return <div className="rounded-md border border-line bg-panel px-3 py-2"><div className="text-[11px] text-soft">{k}</div><div className={`num text-lg ${c}`}>{v}</div>{sub && <div className="num text-[11px] text-dim">{sub}</div>}</div>
-}
+const Tile = ({ k, v, sub, c = '', tip }: { k: string; v: string; sub?: string; c?: string; tip?: string }) => (
+  <div tabIndex={tip ? 0 : undefined} data-tip={tip} className="surface px-3 py-2"><div className="text-[11px] text-soft">{k}</div><div className={`num text-[17px] ${c}`}>{v}</div><div className="num text-[11px] text-dim">{sub ?? '\u00a0'}</div></div>
+)
 
-export function PortfolioView({ onClose }: { onClose?: (s: string) => void }) {
-  const a = usePoll<Record<string, any>>('/account/summary', 3000), p = usePoll<any>('/performance', 30000)
-  const d = a.data, m = p.data?.metrics
+/** Net result per period. One bar each side of zero, exact values on hover and in the table. */
+function PnlBars({ rows }: { rows: { period: string; pnl: number; trades: number }[] }) {
+  const max = Math.max(...rows.map((r) => Math.abs(r.pnl)), 1e-9), shown = rows.slice(-60)
   return (
-    <div className="space-y-3 p-3">
-      <State s={a}>{d && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        <Tile k="Equity" v={usd(d.equity)} sub={`Balance ${usd(d.balance)}`} /><Tile k="Available" v={usd(d.available)} sub={`Margin used ${usd(d.used_margin)}`} />
-        <Tile k="Unrealised PnL" v={signed(d.unrealised)} c={tone(d.unrealised)} /><Tile k="Realised PnL" v={signed(d.realised)} c={tone(d.realised)} sub={`${d.trades} trades`} />
-        <Tile k="Today" v={signed(d.daily_pnl)} c={tone(d.daily_pnl)} sub="including open positions" /><Tile k="Week, realised" v={signed(d.weekly_realised)} c={tone(d.weekly_realised)} /><Tile k="Month, realised" v={signed(d.monthly_realised)} c={tone(d.monthly_realised)} />
-        <Tile k="Win rate" v={pct(d.win_rate, 1)} /><Tile k="Profit factor" v={num(d.profit_factor)} /><Tile k="Drawdown now" v={pct(d.drawdown)} sub={m?.max_drawdown != null ? `Largest ${pct(m.max_drawdown)}` : undefined} />
-        <Tile k="Open positions" v={String(d.open_positions)} /><Tile k="Gross exposure" v={`${num(d.exposure?.gross_x)}x`} sub={`Net ${num(d.exposure?.net_x)}x`} /><Tile k="Average result" v={m?.avg_r != null ? `${signed(m.avg_r)}R` : '–'} /><Tile k="Exchange account" v={usd(d.account_equity, 0)} sub="only the bot's capital is traded" />
-      </div>}</State>
-      <Section title="Equity" right={d && `Source: ${words(d.environment).toLowerCase()}`}>
-        <State s={p} empty={p.data && p.data.equity.length < 2 ? 'The curve appears after a few minutes of running' : undefined}>{p.data && <EquityChart data={p.data.equity} from={m.start_equity} />}</State>
-      </Section>
-      <div className="h-80 overflow-hidden rounded-md border border-line"><Activity onClose={onClose} /></div>
+    <div>
+      <div className="flex h-44 items-stretch gap-[2px]" role="img" aria-label="Net PnL per period. The table below has the values.">
+        {shown.map((r) => (
+          <div key={r.period} tabIndex={0} data-tip={`${r.period}\n${signed(r.pnl)} USDT, ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`} className="group flex min-w-[3px] max-w-8 flex-1 flex-col hover:bg-raised">
+            <div className="flex flex-1 items-end border-b border-edge">{r.pnl > 0 && <span className="w-full rounded-t-[3px] bg-up" style={{ height: `${(r.pnl / max) * 100}%` }} />}</div>
+            <div className="flex-1">{r.pnl < 0 && <span className="block w-full rounded-b-[3px] bg-down" style={{ height: `${(-r.pnl / max) * 100}%` }} />}</div>
+          </div>))}
+      </div>
+      <div className="num mt-1 flex justify-between text-[11px] text-dim"><span>{shown[0]?.period}</span><span>{shown.at(-1)?.period}</span></div>
+      <details className="mt-2"><summary className="cursor-pointer text-soft">Values</summary><Table head={['Period', 'Net PnL', 'Trades']}>{rows.slice().reverse().map((r) => <tr key={r.period}><td>{r.period}</td><td className={tone(r.pnl)}>{signed(r.pnl)}</td><td>{r.trades}</td></tr>)}</Table></details>
     </div>
   )
 }
 
-export function AiView() {
-  const s = usePoll<any[]>('/ai/analyses?limit=60', 10000), a = usePoll<any>('/ai/agents', 15000)
+export function PerformanceView() {
+  const p = usePerf(), m = p.data?.metrics, n = m?.trades ?? 0, [unit, setUnit] = useState<'day' | 'week' | 'month'>('day')
+  const few = n === 0 ? 'no closed trades' : `${n} trades`
+  const group = (k: string, title: string) => m?.[k] && <Section title={title}><Table head={[title.replace('By ', '').replace(/^./, (c) => c.toUpperCase()), 'Trades', 'Win rate', 'Profit factor', 'Average R', 'Net PnL']}>{Object.entries<any>(m[k]).map(([g, x]) => <tr key={g}><td className="font-sans">{words(g)}</td><td>{x.trades}</td><td>{pct(x.win_rate, 0)}</td><td>{num(x.profit_factor)}</td><td className={tone(x.avg_r)}>{signed(x.avg_r)}</td><td className={tone(x.net_pnl)}>{signed(x.net_pnl)}</td></tr>)}</Table></Section>
   return (
-    <div className="grid gap-3 p-3 lg:grid-cols-3">
-      <div className="space-y-3">
-        <Section title="Now"><AiPanel /></Section>
-        <Section title="Analysts"><State s={a}><Table head={['Analyst', 'Reports', 'Long / short / neutral']}>{a.data?.analysts.map((x: any) => <tr key={x.id} title={x.focus}><td>{x.name}</td><td>{x.analyses}</td><td>{x.stances.LONG ?? 0} / {x.stances.SHORT ?? 0} / {x.stances.NEUTRAL ?? 0}</td></tr>)}</Table></State></Section>
+    <div className="space-y-2 p-2">
+      <div className="flex flex-wrap items-center gap-3"><Period /><span className="text-soft">Closed trades and recorded account values. After fees and funding.</span></div>
+      <State s={p}>{p.data && m && <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <Tile k="Net PnL" v={signed(m.net_pnl)} c={tone(m.net_pnl)} sub={p.data.previous ? `${signed(p.data.previous.net_pnl)} in the period before` : few} />
+          <Tile k="Total return" v={spct(m.return)} c={tone(m.return)} sub="from recorded equity" /><Tile k="Win rate" v={pct(m.win_rate, 1)} sub={few} /><Tile k="Profit factor" v={num(m.profit_factor)} sub={n && m.profit_factor == null ? 'needs a losing trade' : undefined} />
+          <Tile k="Max drawdown" v={pct(m.max_drawdown)} /><Tile k="Sharpe ratio" v={num(m.sharpe)} sub={m.sharpe == null ? `${p.data.equity_days} of 30 days recorded` : 'daily results, annualized'} tip="Mean daily return divided by its variation. Shown only from 30 recorded days, because it means nothing before." />
+          <Tile k="Average result" v={m.avg_r == null ? '–' : `${signed(m.avg_r)}R`} c={tone(m.avg_r)} sub={m.avg_r_ci95 ? `95%: ${signed(m.avg_r_ci95[0])} to ${signed(m.avg_r_ci95[1])}` : 'interval from 20 trades'} tip="1R is the amount planned to be lost at the stop. If the interval contains zero, no edge is shown." />
+          <Tile k="Expectancy" v={signed(m.expectancy)} c={tone(m.expectancy)} sub="USDT per trade" /><Tile k="Average win" v={signed(m.avg_win)} c={tone(m.avg_win)} /><Tile k="Average loss" v={signed(m.avg_loss)} c={tone(m.avg_loss)} /><Tile k="Fees and funding" v={usd(n ? m.fees + m.funding : null)} /><Tile k="Trades" v={String(n)} sub={n ? `${m.max_consecutive_losses} losses in a row at most` : undefined} />
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
+          <Section title="Equity curve" icon={ChartLine} right={`Source: ${p.data.source}`}>{p.data.equity.length < 2 ? <Empty>The curve appears after two recordings, one every five minutes</Empty> : <EquityChart data={p.data.equity} from={m.start_equity} />}</Section>
+          <Section title="Net PnL" icon={ChartColumn} right={<Seg label="Group by" value={unit} onChange={setUnit} items={[['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']]} />}>{p.data.pnl[unit].length ? <PnlBars rows={p.data.pnl[unit]} /> : <Empty>No closed trades in this period</Empty>}</Section>
+          {group('by_strategy', 'By strategy')}{group('by_side', 'By side')}{group('by_exit_reason', 'By exit reason')}{group('by_regime', 'By regime')}
+        </div>
+      </div>}</State>
+    </div>
+  )
+}
+
+export function PositionsView({ onClose }: { onClose?: (s: string) => void }) {
+  const o = usePoll<any[]>('/orders?limit=200', 5000)
+  return (
+    <div className="space-y-2 p-2">
+      <Section title="Open positions" icon={Layers} body="" right="reconciled with the exchange every few seconds"><PositionTable onClose={onClose} full /></Section>
+      <Section title="Orders" icon={ListOrdered} body="max-h-[60vh]"><State s={o} empty={o.data?.length ? undefined : 'No orders yet'}>{o.data && <OrderTable rows={o.data} market />}</State></Section>
+    </div>
+  )
+}
+export const JournalView = () => <div className="p-2"><Section title="Trade journal" icon={BookOpen} body=""><Journal /></Section></div>
+
+export function AiView() {
+  const s = useAnalyses(80), a = usePoll<any>('/ai/agents', 15000), dec = a.data?.decisions ?? {}
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 p-2 lg:grid-cols-[minmax(300px,1fr)_2fr]">
+      <div className="space-y-2">
+        <Intelligence />
+        <Section title="Specialists"><State s={a}>{a.data && <><Table head={['Analyst', 'Reports', 'Long', 'Short', 'Neutral']}>{a.data.analysts.map((x: any) => <tr key={x.id} data-tip={x.focus}><td className="font-sans">{AGENTS.find(([k]) => k === x.id)?.[1] ?? x.name}</td><td>{x.analyses}</td>{['LONG', 'SHORT', 'NEUTRAL'].map((k) => <td key={k}>{x.stances[k] ?? 0}</td>)}</tr>)}</Table>
+          <p className="mt-2 text-soft">Final decisions: {Object.entries(dec).map(([k, n]) => `${n} ${words(k).toLowerCase()}`).join(', ') || 'none yet'}</p></>}</State></Section>
       </div>
-      <Section title="Decision history" className="lg:col-span-2">
-        <State s={s} empty={s.data?.length ? undefined : 'No analyses yet'}><ul className="space-y-2">{s.data?.map((x) => {
-          const v: Verdict = { status: x.status, decision: x.decision, confidence: x.confidence, rationale: x.data.rationale, disagreements: x.data.disagreements ?? [], reports: x.reports, latency_s: x.data.latency_s, model: x.model }
-          return <li key={x.id} className="rounded border border-line p-2"><div className="num mb-1 text-[11px] text-dim">{when(x.ts)}, proposed {x.data.side}, score {num(x.data.score, 0)}</div><VerdictView s={{ symbol: x.symbol, side: x.data.side, ai: v }} /></li>
-        })}</ul></State>
+      <Section title="Decision history">
+        <State s={s} empty={s.data?.length ? undefined : 'No analyses yet'}><ul className="space-y-2">{s.data?.map((x) => (
+          <li key={x.id} className="rounded-md border border-line p-2.5"><div className="mb-1 flex gap-3 text-[12px]"><b className="font-medium">{base(x.symbol)}</b><span className="num text-dim">{when(x.ts)}</span><span className="ml-auto text-soft">score {num(x.data.score, 0)}</span></div><VerdictView folded v={toVerdict(x)} side={x.data.side} /></li>))}</ul></State>
       </Section>
     </div>
   )
@@ -55,9 +91,9 @@ const LIMITS: [string, string, (x: number) => string][] = [
 export function RiskView() {
   const r = useRisk(), d = r.data
   return (
-    <div className="grid gap-3 p-3 lg:grid-cols-3">
-      <Section title="Exposure"><RiskPanel full /></Section>
-      <Section title="Limits" right="set in the server configuration"><State s={r}>{d && <KV rows={LIMITS.map(([t, k, f]) => [t, f(d.limits[k])])} />}</State></Section>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 p-2 lg:grid-cols-3">
+      <RiskMonitor />
+      <Section title="Limits" icon={Gauge} right="set in the server configuration"><State s={r}>{d && <KV rows={LIMITS.map(([t, k, f]) => [t, f(d.limits[k])])} />}</State></Section>
       <Section title="Kill switches"><State s={r}>{d && <ul className="space-y-1">{d.kill_switches.map((k) => <li key={k.kind} className="flex justify-between gap-3"><span className="text-soft">{words(k.kind)}</span><span className={k.active ? 'text-warn' : 'text-soft'}>{k.active ? `▲ ${k.message}` : 'clear'}{k.manual_reset ? ', manual reset' : ''}</span></li>)}</ul>}</State></Section>
       <Section title="Risk events" className="lg:col-span-3"><State s={r} empty={d && !d.events.length ? 'No risk events' : undefined}><Table head={['Time', 'Type', 'Severity', 'Message']}>{d?.events.map((e) => <tr key={e.id}><td>{when(e.ts)}</td><td>{words(e.kind)}</td><td className={e.severity === 'critical' ? 'text-warn' : 'text-soft'}>{e.severity}</td><td>{e.message}</td></tr>)}</Table></State></Section>
     </div>

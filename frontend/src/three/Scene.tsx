@@ -1,16 +1,22 @@
 import { CameraControls, PerformanceMonitor } from '@react-three/drei'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { X } from 'lucide-react'
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
-import { base, words } from '../lib/format'
-import { useStore, type Filter } from '../lib/store'
-import { Core, Execution, PositionLinks } from './Core'
-import { COLORS, phaseColor, regimeTint, type Layout } from './layout'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { KV, Seg, SideTag } from '../components/ui'
+import { base, big, num, price, spct, tone } from '../lib/format'
+import { useStore, type Filter, type Quality } from '../lib/store'
+import { Core, Execution, Links } from './Core'
+import { calm, COLORS, hasGroups, LEVEL, phaseColor, QUALITY, regimeTint, type Layout, type Level } from './layout'
 import { LabelLayer, Projector } from './labels'
 import { Portfolio } from './Portfolio'
 import { nodeAt, Universe } from './Universe'
 
-type Quality = 'auto' | 'high' | 'low'
 type View = Layout | 'portfolio'
 
 class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
@@ -23,142 +29,200 @@ const hasWebgl = () => { try { return !!document.createElement('canvas').getCont
 export default function Scene() {
   const [ok] = useState(hasWebgl)
   const [lost, setLost] = useState(false)
-  const no = <div className="grid h-full place-items-center p-6 text-center text-soft">The 3D view is not available on this device. Trading is unaffected, and the Markets tab shows the same data.</div>
+  const no = <div className="grid h-full min-h-40 place-items-center p-6 text-center text-soft">The 3D view is not available on this device. Trading is unaffected, and the Markets view shows the same data.</div>
   if (!ok) return no
-  if (lost) return <div className="grid h-full place-items-center"><button className="rounded border border-line px-3 py-2" onClick={() => setLost(false)}>The graphics context was lost. Reload the 3D view</button></div>
+  if (lost) return <div className="grid h-full min-h-40 place-items-center"><button className="chip !py-2" onClick={() => setLost(false)}>The graphics context was lost. Reload the 3D view</button></div>
   return <Guard fallback={no}><View onLost={() => setLost(true)} /></Guard>
 }
 
+const HOME: Record<View, [number, number, number]> = { globe: [0, 8, 45], factors: [30, 22, 40], portfolio: [0, 13, 27] }
 function View({ onLost }: { onLost: () => void }) {
-  const [view, setView] = useState<View>('clusters')
-  const [quality, setQuality] = useState<Quality>(() => (localStorage.getItem('quality') as Quality) ?? 'auto')
-  const [auto, setAuto] = useState(1) // 0..1 chosen by the performance monitor
+  const [view, setView] = useState<View>('globe')
+  const [auto, setAuto] = useState<Level>(1) // chosen by the performance monitor
   const [legend, setLegend] = useState(false)
   const fps = useRef<HTMLSpanElement>(null)
   const cam = useRef<CameraControls>(null)
-  const { group, set, filter } = useStore()
-  const level = quality === 'high' ? 1 : quality === 'low' ? 0 : auto
-  const ratio = window.devicePixelRatio || 1
-  useEffect(() => { localStorage.setItem('quality', quality) }, [quality])
-  useEffect(() => {
-    const p = view === 'portfolio' ? [0, 13, 27] : view === 'factors' ? [30, 22, 40] : [0, 36, 46]
-    void cam.current?.setLookAt(p[0], p[1], p[2], 0, 0, 0, true)
-  }, [view])
+  const { group, set, filter, quality } = useStore()
+  const level: Level = quality === 'auto' || quality === 'off' ? auto : LEVEL[quality], q = QUALITY[level]
+  useEffect(() => { void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }, [view])
   return (
-    <div className="relative h-full overflow-hidden" style={{ background: 'radial-gradient(ellipse at 50% 45%, #101722, #090c12 75%)' }}>
+    <div className="absolute inset-0">
       <Canvas
-        dpr={Math.min(ratio, 0.7 + level * 1.3)} camera={{ position: [0, 36, 46], fov: 50, far: 300 }}
-        gl={{ antialias: level > 0.4, powerPreference: 'high-performance' }}
+        dpr={Math.min(window.devicePixelRatio || 1, q.dpr)} camera={{ position: HOME.globe, fov: 44, far: 300 }} frameloop={q.fps ? 'demand' : 'always'}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost() })}
         onPointerMissed={() => useStore.getState().select(null)}
       >
-        <PerformanceMonitor onChange={({ factor }) => setAuto(factor)} factor={1} />
-        <Environment stars={level > 0.3} />
-        {view === 'portfolio' ? <Portfolio /> : <><Core /><Universe mode={view} glow={level > 0.2} /><PositionLinks /><Execution /></>}
+        {quality === 'auto' && <PerformanceMonitor bounds={() => [28, 55]} flipflops={3} onIncline={() => setAuto((a) => Math.min(2, a + 1) as Level)} onDecline={() => setAuto((a) => Math.max(0, a - 1) as Level)} onFallback={() => setAuto(0)} />}
+        {q.fps > 0 && <Ticker fps={q.fps} />}
+        <Surroundings particles={q.particles} rich={level > 0} />
+        {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} detail={q.detail} names={q.names} /><Links /><Execution /></>}
         {view === 'factors' && <Axes />}
-        <CameraControls ref={cam} makeDefault minDistance={8} maxDistance={110} />
-        <Focus cam={cam} />
+        <CameraControls ref={cam} makeDefault minDistance={16} maxDistance={110} />
+        <Drift cam={cam} on={view === 'globe'} />
+        <Focus cam={cam} view={view} />
         <Projector />
+        {q.bloom && <Bloom />}
         <Fps out={fps} />
       </Canvas>
       <LabelLayer />
 
-      <Phase />
-      <div className="absolute top-2 right-2 flex flex-wrap justify-end gap-1 text-[11px]">
-        <Seg value={view} onChange={(v) => setView(v as View)} label="3D view" items={[['clusters', 'Correlation'], ['factors', 'Factors'], ['portfolio', 'Portfolio']]} />
-        {view === 'clusters' && <button aria-pressed={group} onClick={() => set({ group: !group })} className={`glass rounded px-2 py-1 ${group ? 'text-info' : 'text-soft'}`}>Show groups</button>}
-        <button aria-pressed={legend} onClick={() => setLegend(!legend)} className="glass rounded px-2 py-1 text-soft">Legend</button>
-        <button onClick={() => void cam.current?.reset(true)} className="glass rounded px-2 py-1 text-soft">Reset view</button>
+      <Phase view={view} />
+      <div className="absolute top-2 right-2 z-10 flex max-w-[60%] flex-wrap justify-end gap-1.5 text-[11px]">
+        <Seg value={view} onChange={setView} label="3D view" items={[['globe', 'Globe'], ['factors', 'Factors'], ['portfolio', 'Portfolio']]} />
+        {view === 'globe' && <button aria-pressed={group} onClick={() => set({ group: !group })} className={`glass rounded-md px-2 py-1 max-sm:hidden ${group ? 'text-info' : 'text-soft'}`}>Groups</button>}
+        <button aria-pressed={legend} onClick={() => setLegend(!legend)} className="glass rounded-md px-2 py-1 text-soft hover:text-ink">Legend</button>
+        <button onClick={() => { useStore.getState().select(null); void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }} className="glass rounded-md px-2 py-1 text-soft hover:text-ink max-sm:hidden">Reset view</button>
       </div>
       {legend && <Legend view={view} />}
-      {view !== 'portfolio' && <div className="absolute bottom-2 left-2 max-w-[75%] text-[11px]">
-        <Seg value={filter} onChange={(v) => set({ filter: v as Filter })} label="Highlight" items={[['all', 'All'], ['setups', 'Setups'], ['positions', 'Positions'], ['bullish', 'Bullish'], ['bearish', 'Bearish'], ['risk', 'Risk']]} />
+      <Selected />
+      {view !== 'portfolio' && <div className="absolute bottom-2 left-2 z-10 max-w-[70%] max-sm:bottom-11 max-sm:max-w-none">
+        <Seg value={filter} onChange={(v) => set({ filter: v as Filter })} label="Highlight" items={[['all', 'All'], ['top', 'Top'], ['long', 'Longs'], ['short', 'Shorts'], ['positions', 'Positions'], ['risk', 'Risk']]} />
       </div>}
-      <label className="absolute right-2 bottom-2 flex items-center gap-2 text-[11px] text-dim">
+      <label className="absolute right-2 bottom-2 z-10 flex items-center gap-2 text-[11px] text-dim">
         <span className="num rounded bg-panel/80 px-1" ref={fps} />
-        <select aria-label="3D quality" value={quality} onChange={(e) => setQuality(e.target.value as Quality)} className="glass rounded px-1 py-0.5 text-soft">
-          <option value="auto">Auto quality</option><option value="high">High</option><option value="low">Low</option>
+        <select aria-label="3D quality" value={quality} onChange={(e) => set({ quality: e.target.value as Quality })} className="glass rounded-md px-1.5 py-1 text-soft">
+          {[['auto', 'Automatic quality'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['off', '3D off']].map(([k, t]) => <option key={k} value={k}>{t}</option>)}
         </select>
       </label>
     </div>
   )
 }
 
-export function Seg({ value, onChange, items, label }: { value: string; onChange: (v: string) => void; items: [string, string][]; label: string }) {
+function Phase({ view }: { view: View }) {
+  const st = useStore((s) => s.status), markets = useStore((s) => s.markets), version = useStore((s) => s.version)
+  const grouped = useMemo(() => hasGroups([...markets.values()].filter((m) => m.eligible)), [version])
+  if (!st) return null
+  const p = st.progress, now = Object.keys(st.ai.active)[0]
   return (
-    <div role="group" aria-label={label} className="glass flex flex-wrap rounded">
-      {items.map(([k, t]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded px-2 py-1 ${value === k ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{t}</button>)}
+    <div className="pointer-events-none absolute top-2 left-3 z-10 max-w-[42%] text-[11px]">
+      <h2 className="flex items-center gap-2 text-[15px]"><span className="size-2 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{st.phase}</span>{st.phase_symbol && <span className="text-soft">{base(st.phase_symbol)}</span>}</h2>
+      <div className="num mt-0.5 text-soft">{p.running ? `${p.analysed} of ${p.total} markets analyzed` : now ? `AI is judging ${base(now)}` : st.btc.regime ? `BTC: ${st.btc.regime}` : 'Waiting for the first scan'}</div>
+      {view === 'globe' && <div className="mt-0.5 text-dim max-sm:hidden">{grouped ? 'Neighbours belong to one correlation group' : 'Visual market universe. Positions carry no meaning yet.'}</div>}
     </div>
   )
 }
 
-function Phase() {
-  const st = useStore((s) => s.status)
-  if (!st) return null
-  const p = st.progress
+/** Facts about the selected market, next to its node. The chart and the AI panel follow the same selection. */
+function Selected() {
+  const { selected, markets, setups, positions, select, set, status } = useStore()
+  useStore((s) => s.version)
+  const m = selected ? markets.get(selected) : undefined
+  if (!m) return null
+  const s = setups.find((x) => x.symbol === m.symbol), held = positions.find((p) => p.symbol === m.symbol), busy = !!status?.ai.active[m.symbol]
   return (
-    <div className="pointer-events-none absolute top-2 left-2 text-[11px]">
-      <div className="flex items-center gap-2 text-[13px] font-medium">
-        <span className="size-2 rounded-full" style={{ background: phaseColor(st.phase) }} />{words(st.phase)}{st.phase_symbol && <span className="text-soft">{base(st.phase_symbol)}</span>}
-      </div>
-      {p.running && <div className="num mt-1 text-soft">{p.analysed} of {p.total} markets analysed</div>}
-      {st.btc.regime && <div className="mt-1 text-soft">BTC: {st.btc.regime}</div>}
-    </div>
+    <aside aria-label={`${base(m.symbol)} details`} className="glass absolute top-20 left-3 z-10 w-56 rounded-lg p-2.5 text-[11.5px]">
+      <div className="mb-1.5 flex items-center justify-between"><h3 className="text-[14px]">{base(m.symbol)}</h3><button aria-label="Clear selection" onClick={() => select(null)} className="text-soft hover:text-ink"><X size={14} /></button></div>
+      <KV rows={[['Price', price(m.price)], ['24h', <span key="c" className={tone(m.change)}>{spct(m.change)}</span>], ['Volume', `${big(m.turnover)} USDT`], ['Momentum', m.roc10_atr == null ? '–' : `${num(m.roc10_atr)} ATR`], ['Volatility', m.atr_pct == null ? '–' : `${num(m.atr_pct)}%`], ['Rel. strength', m.rs_rank == null ? '–' : `${Math.round(m.rs_rank * 100)} of 100`],
+        ['Score', num(m.score, 0)], ['Signal', s ? <span key="s"><SideTag side={s.side} /></span> : 'none'], ['Regime', <span key="r" className="font-sans">{m.regime ?? '–'}</span>]]} />
+      <p className="mt-1.5 text-soft">{held ? `Position open. ${held.management}` : busy ? 'The AI is considering a trade now.' : s ? `Status: ${s.status}` : 'The AI is not considering a trade here.'}</p>
+      <button onClick={() => set({ view: 'markets' })} className="mt-1.5 text-info hover:underline">Full analysis</button>
+    </aside>
   )
 }
 
 function Legend({ view }: { view: View }) {
-  const row = (c: string, t: string) => <li key={t} className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: c }} />{t}</li>
+  const row = (c: string, t: string) => <li key={t} className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: c }} />{t}</li>
   return (
-    <div className="glass absolute top-11 right-2 z-10 w-60 rounded-md p-3 text-[11px] text-soft">
+    <div className="glass absolute top-11 right-2 z-20 w-64 rounded-lg p-3 text-[11px] text-soft">
       {view === 'portfolio' ? <p>Column height is position size relative to equity. The disc is margin. Links show the correlation of hourly returns, amber from 0.70.</p> : <>
-        <ul className="space-y-1">{row(COLORS.up, 'Bullish trend')}{row(COLORS.down, 'Bearish trend')}{row(COLORS.info, 'Neutral')}{row(COLORS.ai, 'Being analysed (pulsing)')}{row(COLORS.warn, 'Unstable, high volatility or missing data')}</ul>
-        <p className="mt-2">Size is 24h turnover. Brightness is the setup score. Height is momentum.</p>
-        <p className="mt-1">{view === 'clusters' ? 'Neighbours belong to the same correlation group. Distance from the centre grows with volatility and falls with correlation to BTC.' : 'Left to right is volatility, front to back is relative strength.'}</p>
-        <p className="mt-1">A white flash means the engine has just analysed that market.</p>
+        <ul className="space-y-1">{row(COLORS.gold, 'One of the best three setups')}{row(COLORS.up, 'Bullish trend, or long position')}{row(COLORS.down, 'Bearish trend, or short position')}{row(COLORS.blue, 'Neutral')}{row(COLORS.warn, 'Elevated risk: unstable, very volatile or no data')}{row(COLORS.ai, 'The AI is analyzing it')}</ul>
+        <p className="mt-2">Size is 24h turnover. {view === 'globe' ? 'Height above the globe is the setup score. Each sector is one correlation group, and markets further north move more with BTC.' : 'Left to right is volatility, height is momentum, front to back is relative strength.'}</p>
+        <p className="mt-2">A white flash is a market just analyzed. The light band runs during a scan. Lines from the centre lead to top setups and positions. Moving lights are orders and opportunities. The slow rotation is decoration.</p>
       </>}
     </div>
   )
 }
 
+/** Turns slowly while nobody is looking at one market or moving the camera. */
+function Drift({ cam, on }: { cam: React.RefObject<CameraControls | null>; on: boolean }) {
+  const until = useRef(0), still = useMemo(calm, [])
+  useEffect(() => {
+    const c = cam.current
+    if (!c) return
+    const busy = () => { until.current = performance.now() + 8000 }
+    c.addEventListener('control', busy); return () => c.removeEventListener('control', busy)
+  }, [])
+  useFrame((_, dt) => { if (on && !still && !useStore.getState().selected && performance.now() > until.current) void cam.current?.rotate(Math.min(dt, 0.1) * 0.05, 0, false) })
+  return null
+}
+
 /** Flies to a market that was selected anywhere in the dashboard. */
-function Focus({ cam }: { cam: React.RefObject<CameraControls | null> }) {
+function Focus({ cam, view }: { cam: React.RefObject<CameraControls | null>; view: View }) {
   const selected = useStore((s) => s.selected)
   useEffect(() => {
     const p = selected && nodeAt.get(selected)
-    if (p) { const d = p.clone().normalize().multiplyScalar(13); void cam.current?.setLookAt(p.x + d.x, p.y + 6, p.z + d.z, p.x, p.y, p.z, true) }
+    if (!p) return
+    const d = p.clone().normalize()
+    if (view === 'globe') void cam.current?.setLookAt(d.x * 31, d.y * 31, d.z * 31, d.x * 2, d.y * 2, d.z * 2, true)
+    else { d.multiplyScalar(13); void cam.current?.setLookAt(p.x + d.x, p.y + 6, p.z + d.z, p.x, p.y, p.z, true) }
   }, [selected])
   return null
 }
 
-function Environment({ stars }: { stars: boolean }) {
-  const btc = useStore((s) => s.status?.btc)
-  const tint = regimeTint(btc ?? {})
-  const light = useRef<THREE.HemisphereLight>(null)
-  const c = useMemo(() => new THREE.Color(tint), [tint])
-  useFrame(() => { light.current?.color.lerp(c, 0.03) })
-  const geo = useMemo(() => {
-    const a = new Float32Array(350 * 3)
-    for (let i = 0; i < a.length; i += 3) { const v = new THREE.Vector3().randomDirection().multiplyScalar(80 + Math.random() * 50); a.set([v.x, v.y, v.z], i) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); return g
+function Surroundings({ particles, rich }: { particles: number; rich: boolean }) {
+  const btc = useStore((s) => s.status?.btc), { gl, scene } = useThree(), still = useMemo(calm, [])
+  const tint = regimeTint(btc ?? {}), light = useRef<THREE.HemisphereLight>(null), c = useMemo(() => new THREE.Color(tint), [tint])
+  const uni = useMemo(() => ({ t: { value: 0 } }), [])
+  useEffect(() => { // drawn inside the canvas: additive light needs something to add to
+    const c = document.createElement('canvas'); c.width = c.height = 512
+    const g = c.getContext('2d')!, f = g.createRadialGradient(256, 225, 0, 256, 225, 360)
+    f.addColorStop(0, '#10202f'); f.addColorStop(0.55, '#080e17'); f.addColorStop(1, '#05080d'); g.fillStyle = f; g.fillRect(0, 0, 512, 512)
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t
+    return () => { scene.background = null; t.dispose() }
   }, [])
+  useFrame((_, dt) => { light.current?.color.lerp(c, 0.03); if (!still) uni.t.value += dt })
+  useEffect(() => { // reflections for the metal parts
+    if (!rich) return
+    const g = new THREE.PMREMGenerator(gl), room = new RoomEnvironment(), e = g.fromScene(room, 0.04).texture
+    scene.environment = e; scene.environmentIntensity = 0.35
+    return () => { scene.environment = null; e.dispose(); g.dispose(); room.dispose() }
+  }, [rich])
+  const geo = useMemo(() => {
+    const a = new Float32Array(particles * 3), v = new THREE.Vector3()
+    for (let i = 0; i < particles; i++) { v.randomDirection().multiplyScalar(17 + Math.random() * 45); a.set([v.x, v.y, v.z], i * 3) }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); return g
+  }, [particles])
   useEffect(() => () => geo.dispose(), [geo])
   return (
     <>
-      <fog attach="fog" args={['#0b1018', 55, 150]} />
-      <ambientLight intensity={0.55} />
-      <hemisphereLight ref={light} args={['#8fa3c0', '#0b1018', 1.1]} />
-      <directionalLight position={[20, 30, 15]} intensity={1.6} />
-      <gridHelper key={tint} args={[90, 30, tint, tint]} position={[0, -12, 0]} material-transparent material-opacity={0.13} />
-      {stars && <points geometry={geo} raycast={() => null}><pointsMaterial color="#8fa3c0" size={0.25} transparent opacity={0.5} fog={false} /></points>}
+      <ambientLight intensity={0.5} />
+      <hemisphereLight ref={light} args={['#8fa3c0', '#0b1018', 0.8]} />
+      <directionalLight position={[20, 30, 18]} intensity={1.7} />
+      <directionalLight position={[-22, -6, -16]} intensity={0.9} color={COLORS.gold} />
+      {particles > 0 && <points geometry={geo} raycast={() => null} frustumCulled={false}>
+        <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uni}
+          vertexShader="uniform float t; varying float vA; void main(){ vec3 p = position; float a = t * .012 * (1. + fract(position.y)); p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; vec4 mv = modelViewMatrix * vec4(p,1.); vA = .25 + .3 * fract(position.x * 7.); gl_PointSize = min(5., 70. / -mv.z); gl_Position = projectionMatrix * mv; }"
+          fragmentShader="varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(.55,.75,.9, vA * max(0., 1. - d)); }" />
+      </points>}
     </>
   )
+}
+
+/** Restrained bloom: only what is brighter than the panels' white glows. */
+function Bloom() {
+  const { gl, scene, camera, size } = useThree()
+  const fx = useMemo(() => {
+    const c = new EffectComposer(gl)
+    c.addPass(new RenderPass(scene, camera)); c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.62)); c.addPass(new OutputPass())
+    return c
+  }, [gl, scene, camera])
+  useEffect(() => { fx.setPixelRatio(gl.getPixelRatio()); fx.setSize(size.width, size.height) }, [fx, size, gl])
+  useEffect(() => () => { fx.passes.forEach((p) => p.dispose()); fx.dispose() }, [fx])
+  useFrame((_, dt) => fx.render(dt), 1)
+  return null
+}
+
+function Ticker({ fps }: { fps: number }) {
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => { const i = setInterval(() => { if (!document.hidden) invalidate() }, 1000 / fps); return () => clearInterval(i) }, [fps])
+  return null
 }
 
 function Axes() {
   const pts = (x: number, y: number, z: number) => new Float32Array([-x, -y, -z, x, y, z])
   return <>{[[23, 0, 0], [0, 11, 0], [0, 0, 23]].map((a, i) => (
-    <lineSegments key={i}><bufferGeometry><bufferAttribute attach="attributes-position" args={[pts(a[0], a[1], a[2]), 3]} /></bufferGeometry><lineBasicMaterial color="#5a6577" /></lineSegments>
+    <lineSegments key={i}><bufferGeometry><bufferAttribute attach="attributes-position" args={[pts(a[0], a[1], a[2]), 3]} /></bufferGeometry><lineBasicMaterial color="#5a6a7e" /></lineSegments>
   ))}</>
 }
 

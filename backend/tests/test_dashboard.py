@@ -161,6 +161,9 @@ async def test_status_lists_and_chart(world):  # noqa: F811
         assert set(ind) == {"ema20", "ema50", "vwap", "atr", "rsi", "macd", "macd_signal", "macd_hist"}
         assert all(len(x) == len(d["candles"]) for x in ind.values()) and 0 <= ind["rsi"][-1] <= 100
         assert ind["macd_hist"][-1] == pytest.approx(ind["macd"][-1] - ind["macd_signal"][-1])
+        end = int(d["candles"][100][0])  # the chart of a closed trade ends at that trade
+        old = (await w.c.get(f"/market/ETHUSDT/candles?tf=3&limit=50&end={end}")).json()
+        assert old["candles"][-1][0] <= end and len(old["candles"]) == 50
 
 
 async def test_halt_and_unblock_events(world):  # noqa: F811

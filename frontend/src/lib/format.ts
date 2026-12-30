@@ -1,4 +1,4 @@
-export const TF: Record<string, string> = { '1': '1m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '240': '4H', D: '1D' }
+export const TF: Record<string, string> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '240': '4H', D: '1D' }
 const none = '–'
 type N = number | null | undefined
 
@@ -10,10 +10,12 @@ export function price(x: N): string {
 }
 export const usd = (x: N, d = 2) =>
   x == null || !isFinite(x) ? none : x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-export const signed = (x: N, d = 2) => (x == null || !isFinite(x) ? none : (x > 0 ? '+' : x < 0 ? '−' : '') + usd(Math.abs(x), d))
+/** Sign of the rounded number, so that a tiny loss does not read as −0.00. */
+const sgn = (x: number, d: number) => { const r = Number(x.toFixed(d)); return r > 0 ? '+' : r < 0 ? '−' : '' }
+export const signed = (x: N, d = 2) => (x == null || !isFinite(x) ? none : sgn(x, d) + usd(Math.abs(x), d))
 export const pct = (x: N, d = 2) => (x == null || !isFinite(x) ? none : `${(x * 100).toFixed(d)}%`)
-export const spct = (x: N, d = 2) => (x == null || !isFinite(x) ? none : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(d)}%`)
-export const num = (x: N, d = 2) => (x == null || !isFinite(x) ? none : x.toFixed(d))
+export const spct = (x: N, d = 2) => (x == null || !isFinite(x) ? none : `${sgn(x * 100, d)}${Math.abs(x * 100).toFixed(d)}%`)
+export const num = (x: N, d = 2) => (x == null || !isFinite(x) ? none : (Number(x.toFixed(d)) || 0).toFixed(d))
 export function big(x: N): string {
   if (x == null || !isFinite(x)) return none
   const a = Math.abs(x)
@@ -30,3 +32,5 @@ export const when = (iso: string) =>
 export const base = (s: string) => s.replace(/USDT$/, '')
 export const words = (s: string) => s.replace(/_/g, ' ')
 export const tone = (x: N) => (x == null || x === 0 ? 'text-soft' : x > 0 ? 'text-up' : 'text-down')
+const ORDER: Record<string, string> = { SUBMITTING: 'sending', SUBMITTED: 'sent', New: 'open', PartiallyFilled: 'partly filled', PartiallyFilledCanceled: 'partly filled, rest cancelled', NotFound: 'not on record at the exchange', UNKNOWN: 'outcome unknown' }
+export const orderStatus = (s: string) => ORDER[s] ?? s.toLowerCase()

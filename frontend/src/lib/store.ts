@@ -1,14 +1,18 @@
 import { create } from 'zustand'
 import { get as fetchJson } from './api'
+import type { Envelope } from './schema'
+import { openSocket, type Link, type LinkStats } from './socket'
 import type { Account, Ev, Market, Position, Setup, Status } from './types'
 
-export type Filter = 'all' | 'setups' | 'positions' | 'bullish' | 'bearish' | 'risk'
-export type Conn = 'connecting' | 'open' | 'closed'
+export type Filter = 'all' | 'long' | 'short' | 'setups' | 'top' | 'favorites' | 'positions' | 'bullish' | 'bearish' | 'risk'
+export type View = 'command' | 'markets' | 'positions' | 'ai' | 'risk' | 'performance' | 'journal' | 'lab'
+export type Quality = 'auto' | 'low' | 'medium' | 'high' | 'ultra' | 'off'
 
 interface State {
   user: { user: string; role: string } | null
   authChecked: boolean
-  conn: Conn
+  conn: Link
+  link: LinkStats | null
   status: Status | null
   markets: Map<string, Market>
   version: number // bumped whenever `markets` changes
@@ -20,36 +24,58 @@ interface State {
   filter: Filter
   query: string
   group: boolean
+  favorites: string[]
+  view: View
+  days: number // reporting period, 0 = everything
+  quality: Quality
   select: (s: string | null) => void
   set: (p: Partial<State>) => void
 }
 
+const saved = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d } catch { return d } }
+const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px)').matches
+
 export const useStore = create<State>()((set) => ({
-  user: null, authChecked: false, conn: 'connecting', status: null, markets: new Map(), version: 0, setups: [], positions: [],
-  account: {}, events: [], selected: null, filter: 'all', query: '', group: false,
+  user: null, authChecked: false, conn: 'connecting', link: null, status: null, markets: new Map(), version: 0, setups: [], positions: [],
+  account: {}, events: [], selected: null, filter: 'all', query: '', group: false, favorites: saved('cc-favorites', []), view: 'command',
+  days: saved('cc-days', 7), quality: saved('cc-quality', phone ? 'low' : 'auto') as Quality,
   select: (selected) => set({ selected }),
   set: (p) => set(p),
 }))
+export const isLive = (s: State) => s.conn === 'live'
+if (typeof localStorage !== 'undefined') {
+  useStore.subscribe((s, o) => { // preferences only, never account data
+    if (s.favorites !== o.favorites) localStorage.setItem('cc-favorites', JSON.stringify(s.favorites))
+    if (s.days !== o.days) localStorage.setItem('cc-days', JSON.stringify(s.days))
+    if (s.quality !== o.quality) localStorage.setItem('cc-quality', JSON.stringify(s.quality))
+  })
+}
+export const toggleFavorite = (x: string) => useStore.setState((s) => ({ favorites: s.favorites.includes(x) ? s.favorites.filter((y) => y !== x) : [...s.favorites, x] }))
 
 /** Short-lived facts for the 3D scene. Written only from backend messages and read inside the frame loop. */
 export const live = {
-  scanned: new Map<string, number>(), // symbol -> performance.now() when the backend reported it analysed
-  fx: [] as { kind: 'submitted' | 'filled' | 'closed'; symbol: string; at: number; data: Record<string, any> }[],
+  scanned: new Map<string, { at: number; status: string }>(), // when the backend reported the market analysed, and its result
+  fx: [] as { kind: 'submitted' | 'filled' | 'closed' | 'opportunity'; symbol: string; at: number; data: Record<string, any> }[],
 }
 
-type Msg = { type: string; [k: string]: any }
-type Listener = (e: Ev) => void
-const listeners = new Set<Listener>()
-export const onEvent = (f: Listener) => { listeners.add(f); return () => { listeners.delete(f) } }
+const listeners = new Set<(e: Ev) => void>()
+export const onEvent = (f: (e: Ev) => void) => { listeners.add(f); return () => { listeners.delete(f) } }
 
-const FX: Record<string, 'submitted' | 'filled' | 'closed'> = { order_submitted: 'submitted', order_filled: 'filled', position_closed: 'closed' }
+const FX: Record<string, (typeof live.fx)[number]['kind']> = { order_submitted: 'submitted', order_filled: 'filled', position_closed: 'closed', opportunity: 'opportunity' }
+const KEEP = 400
+/** Joins event lists without repetition, oldest first. */
+export function mergeEvents(a: Ev[], b: Ev[]): Ev[] {
+  const m = new Map<string, Ev>()
+  for (const e of [...a, ...b]) m.set(e.id, e)
+  return [...m.values()].sort((x, y) => x.ts - y.ts).slice(-KEEP)
+}
 
-export function apply(m: Msg) {
+export function apply(m: Pick<Envelope, 'type'> & Record<string, any>) {
   const s = useStore.getState()
   switch (m.type) {
     case 'hello':
-      s.set({ status: m.status, events: m.events, setups: m.setups, positions: m.positions, account: m.account })
-      void loadMarkets()
+      s.set({ status: m.status, events: mergeEvents(s.events, m.events), setups: m.setups, positions: m.positions, account: m.account })
+      void resync()
       break
     case 'status':
       s.set({ status: m.status, ...(m.status.account && { account: m.status.account }) })
@@ -58,8 +84,8 @@ export function apply(m: Msg) {
       if (s.status) s.set({ status: { ...s.status, phase: m.phase, phase_symbol: m.symbol } })
       break
     case 'progress': {
-      const now = performance.now()
-      for (const x of m.symbols as string[]) live.scanned.set(x, now)
+      const at = performance.now()
+      for (const x of m.symbols as string[]) live.scanned.set(x, { at, status: m.results?.[x] ?? '' })
       if (s.status) s.set({ status: { ...s.status, progress: m.progress } })
       break
     }
@@ -78,7 +104,8 @@ export function apply(m: Msg) {
     case 'positions': s.set({ positions: m.positions, account: m.account }); break
     case 'event': {
       const e = m.event as Ev
-      s.set({ events: [...s.events.slice(-299), e] })
+      if (s.events.some((x) => x.id === e.id)) break
+      s.set({ events: [...s.events.slice(1 - KEEP), e] })
       const k = FX[e.kind]
       if (k && e.data.symbol && (k !== 'submitted' || e.data.purpose === 'entry')) {
         live.fx = [...live.fx.slice(-20), { kind: k, symbol: e.data.symbol, at: performance.now(), data: e.data }]
@@ -88,45 +115,51 @@ export function apply(m: Msg) {
   }
 }
 
-export async function loadMarkets() {
-  try {
-    const d = await fetchJson<{ rows: Market[] }>('/market/scanner')
-    const s = useStore.getState()
-    s.set({ markets: new Map(d.rows.map((r) => [r.symbol, r])), version: s.version + 1 })
-  } catch { /* the engine is still starting; rows then arrive over the socket */ }
+let busy = false
+/** Reloads everything over REST: after a reconnect and whenever messages were missed. */
+export async function resync() {
+  if (busy) return
+  busy = true
+  const ok = <T,>(p: Promise<T>) => p.catch(() => null) // while the engine starts, parts answer 503; the socket fills them in
+  const [st, rows, setups, positions, ev] = await Promise.all([
+    ok(fetchJson<Status>('/system/status')), ok(fetchJson<{ rows: Market[] }>('/market/scanner')), ok(fetchJson<Setup[]>('/market/opportunities')),
+    ok(fetchJson<Position[]>('/positions')), ok(fetchJson<{ ts: string; kind: string; level: string; message: string; data: any }[]>('/system/events?limit=200'))])
+  const s = useStore.getState()
+  s.set({
+    ...(st && { status: st, account: st.account }), ...(setups && { setups }), ...(positions && { positions }),
+    ...(rows && { markets: new Map(rows.rows.map((r) => [r.symbol, r])), version: s.version + 1 }),
+    ...(ev && { events: mergeEvents(ev.filter((e) => e.data?.event_id).map((e) => ({ ...e, id: e.data.event_id, ts: Date.parse(e.ts) / 1000 })), s.events) }),
+  })
+  busy = false
 }
 
-/** Keeps one socket open while logged in. Returns a stop function. */
 export function connect(onUnauthorised: () => void) {
-  let ws: WebSocket | null = null, stopped = false, delay = 1000, timer = 0, last = 0
-  const open = () => {
-    useStore.getState().set({ conn: 'connecting' })
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
-    ws.onmessage = (e) => {
-      last = Date.now(); delay = 1000
-      const m = JSON.parse(e.data)
-      if (m.type === 'hello') useStore.getState().set({ conn: 'open' })
-      apply(m)
-    }
-    ws.onclose = async () => {
-      if (stopped) return
-      useStore.getState().set({ conn: 'closed' })
-      try { await fetchJson('/auth/me') } catch (x: any) { if (x.status === 401) { onUnauthorised(); return } }
-      if (!stopped) timer = window.setTimeout(open, delay)
-      delay = Math.min(delay * 2, 15000)
-    }
-  }
-  open()
-  // Status arrives every second, so silence means a dead connection.
-  const watch = window.setInterval(() => { if (ws?.readyState === 1 && Date.now() - last > 20000) ws.close() }, 5000)
-  return () => { stopped = true; clearTimeout(timer); clearInterval(watch); ws?.close() }
+  const s = openSocket({
+    url: () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`,
+    onLink: (conn, link) => useStore.getState().set({ conn, link }),
+    onMessage: apply,
+    onGap: () => void resync(),
+    mayRetry: async () => { try { await fetchJson('/auth/me') } catch (x: any) { if (x.status === 401) { onUnauthorised(); return false } } return true },
+  })
+  const t = setInterval(() => useStore.getState().set({ link: s.stats() }), 2000)
+  return () => { clearInterval(t); s.stop() }
 }
 
-export const matches = (m: Market, f: Filter, q: string, held: Set<string>, setups: Set<string>) => {
-  if (q && !m.symbol.toLowerCase().includes(q.toLowerCase())) return false
+export interface Sets { held: Set<string>; setups: Map<string, Setup>; favorites: Set<string>; top: Set<string> }
+export function sets(s: Pick<State, 'positions' | 'setups' | 'favorites' | 'status'>): Sets {
+  const setups = new Map<string, Setup>()
+  for (const x of s.setups) if (!setups.has(x.symbol)) setups.set(x.symbol, x) // ranked, so the first one is the best
+  return { held: new Set(s.positions.map((p) => p.symbol)), setups, favorites: new Set(s.favorites), top: new Set(s.status?.lists.top ?? []) }
+}
+export function matches(m: Market, f: Filter, q: string, x: Sets) {
+  if (q && !m.symbol.toLowerCase().includes(q.trim().toLowerCase())) return false
   switch (f) {
-    case 'setups': return setups.has(m.symbol)
-    case 'positions': return held.has(m.symbol)
+    case 'setups': return x.setups.has(m.symbol)
+    case 'long': return x.setups.get(m.symbol)?.side === 'LONG'
+    case 'short': return x.setups.get(m.symbol)?.side === 'SHORT'
+    case 'top': return x.top.has(m.symbol)
+    case 'favorites': return x.favorites.has(m.symbol)
+    case 'positions': return x.held.has(m.symbol)
     case 'bullish': return (m.trend ?? 0) > 0
     case 'bearish': return (m.trend ?? 0) < 0
     case 'risk': return isRisky(m)

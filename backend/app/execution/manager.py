@@ -10,14 +10,14 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
 from app.config import Settings
 from app.db import Database, OrderFill, OrderRow, PositionRow, RiskEvent, Trade, TradeReview, utcnow
 from app.exchange.rest import BybitError, TransportError
-from app.execution.broker import Broker, ExOrder, ExPosition, Fill, OrderReq
+from app.execution.broker import DONE, Broker, ExOrder, ExPosition, Fill, OrderReq
 from app.execution.exits import ExitState, on_bar, stop_after_targets
 from app.market.candles import TF_MS
 from app.market.universe import Spec, Ticker, fmt
@@ -42,6 +42,9 @@ class Plan:
     score: float
     signal_id: int | None
     context: dict  # rationale, AI verdict, score components
+
+
+FINAL = (*sorted(DONE), "REJECTED", "NotFound")
 
 
 def aware(d: datetime) -> datetime:
@@ -70,6 +73,7 @@ class TradeManager:
         self.foreign: set[str] = set()
         self.reconciled = False
         self.last_sync = 0.0
+        self._resting: dict[str, tuple[str, float]] = {}  # open orders already stored in this state
         self.on_closed: Callable[[Trade, PositionRow], Awaitable[None]] | None = None
 
     # ---- persistence helpers -----------------------------------------------------------------------
@@ -280,6 +284,10 @@ class TradeManager:
             pos = await self.broker.positions()
             orders = {o.link_id: o for o in await self.broker.open_orders() if o.link_id}
             self.positions = pos
+            for link, o in orders.items():  # keep the stored order list equal to what rests on the exchange
+                if self._resting.get(link) != (o.status, o.filled):
+                    await self._record_order(o)
+            self._resting = {k: (o.status, o.filled) for k, o in orders.items()}
             for row in list(self.rows.values()):
                 try:
                     if row.state == "PENDING_ENTRY":
@@ -295,7 +303,26 @@ class TradeManager:
             self.foreign = foreign
             await self.kill.set("invalid_exposure", any(not pos[x].stop for x in foreign),
                                 "a position outside the bot's control has no stop-loss")
+            try:
+                await self._settle_orders()
+            except (BybitError, TransportError) as e:  # bookkeeping only; retried on the next pass
+                log.info("settling stored orders: %s", e)
             self.reconciled, self.last_sync = True, time.time()
+
+    async def _settle_orders(self) -> None:
+        """Give stored orders of finished positions their final state. Exits and targets fill or are cancelled after the last
+        time anyone looks at them, so without this the order list would show them as open for ever."""
+        live = [r.id for r in self.rows.values()]
+        now = utcnow()
+        for rec in await self.db.rows(select(OrderRow).where(
+                OrderRow.status.not_in(FINAL), OrderRow.position_id.not_in(live), OrderRow.ts > now - timedelta(days=6))
+                .order_by(OrderRow.id.desc()).limit(10)):
+            o = await self.broker.get_order(rec.symbol, rec.link_id)
+            if o:
+                await self._record_order(o)
+            elif (now - aware(rec.ts)).total_seconds() > self.UNKNOWN_GRACE_S:
+                rec.status = "NotFound"
+                await self.db.save(rec)
 
     async def _manage(self, row: PositionRow, pos: ExPosition | None, orders: dict[str, ExOrder]) -> None:
         if pos is None:
