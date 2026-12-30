@@ -128,7 +128,7 @@ def test_metrics_known_values():
 
 def test_archive_parsers():
     a = parse_mt4(b"2024.11.01 00:00,10,12,9,11,5\n2024.11.01 00:15,11,11,11,11,2\n")
-    assert a[0, 0] == 1_730_419_200_000 and a.shape == (2, 7) and a[0, 6] == pytest.approx(5 * 32 / 3)
+    assert a[0, 0] == 1_730_419_200_000 - 3 * 3_600_000 and a.shape == (2, 7) and a[0, 6] == pytest.approx(5 * 32 / 3)
     raw = "timestamp,symbol,side,size,price\n1730419201.5,X,Buy,2,10\n1730419200.1,X,Buy,1,9\n1730422000,X,Sell,1,12\n"
     b = parse_ticks(raw.encode())
     assert b.shape == (4, 7) and b[0].tolist()[1:] == [9, 10, 9, 10, 3, 29]

@@ -21,12 +21,15 @@ log = logging.getLogger("archive")
 BASE = "https://public.bybit.com"
 
 
+MT4_OFFSET_MS = 3 * 3_600_000  # archive klines are stamped UTC+3 all year (verified against tick data)
+
+
 def parse_mt4(raw: bytes) -> np.ndarray:
     """`2024.11.01 00:15,open,high,low,close,volume` - no turnover column; approximated by volume x typical price."""
     df = pd.read_csv(io.BytesIO(raw), header=None, names=["t", "o", "h", "l", "c", "v"])
     t = pd.to_datetime(df.t, format="%Y.%m.%d %H:%M", utc=True).astype("datetime64[ms, UTC]").astype("int64")
     q = df.v * (df.h + df.l + df.c) / 3
-    return np.column_stack([t, df.o, df.h, df.l, df.c, df.v, q]).astype(float)
+    return np.column_stack([t - MT4_OFFSET_MS, df.o, df.h, df.l, df.c, df.v, q]).astype(float)
 
 
 def parse_ticks(raw: bytes, tf: str = "15") -> np.ndarray:
