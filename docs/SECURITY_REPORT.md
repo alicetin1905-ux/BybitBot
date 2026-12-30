@@ -8,7 +8,7 @@
 | Dangerous key | Keys with withdrawal or transfer rights are refused |
 | Secret leak | Secrets only in `.env` (git-ignored), masked in logs, never in API responses (tested). None in the frontend or browser storage |
 | Dashboard takeover | Password required to start; signed HttpOnly, SameSite=strict cookie; origin check; custom header on writes; 5 failures lock for 15 minutes |
-| Too much access | `viewer` role is read-only, enforced by the server. Destructive actions need a typed confirmation value |
+| Too much access | `viewer` role is read-only, enforced by the server. Destructive actions need an explicit confirmation value in the request |
 | AI misbehaviour | Answers are validated against a schema. AI sees numbers, not news or web text. The risk engine decides after it |
 | Self-modification | None. AI trade reviews are stored as text and change nothing |
 | Injection | ORM queries; React escaping; content security policy |
