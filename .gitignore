@@ -1,0 +1,17 @@
+.env
+*.env
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-*
+data/
+logs/
+backups/
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
