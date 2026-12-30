@@ -69,7 +69,7 @@ async def test_the_program_gets_no_tools_and_no_secrets(claude, monkeypatch):
     assert a[a.index("--tools") + 1] == "" and {"--safe-mode", "--strict-mcp-config", "--no-session-persistence"} <= set(a)
     assert "leak-me" not in json.dumps(x) and s.bybit_api_secret.get_secret_value() not in json.dumps(x)
     assert x["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "tok" and "tok" not in a
-    assert x["files"] == [] and not Path(x["cwd"]).exists()
+    assert x["files"] == [] and not Path(x["cwd"]).exists()  # noqa: ASYNC240
 
 
 @pytest.mark.parametrize("kw,kind", [
