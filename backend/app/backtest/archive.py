@@ -58,19 +58,25 @@ def fill_flat(rows: np.ndarray, ms: int) -> np.ndarray:
     return out
 
 
+class ArchiveBlocked(Exception):
+    pass
+
+
 async def _get(c: httpx.AsyncClient, url: str) -> bytes | None:
+    """Polite download: spaced requests, and a long pause when the archive's rate protection answers 403."""
     for i in range(4):
+        await asyncio.sleep(0.5)
         try:
             r = await c.get(url)
-            if r.status_code == 404:
-                return None
-            r.raise_for_status()
-            return r.content
         except httpx.HTTPError:
-            if i == 3:
-                raise
             await asyncio.sleep(2 ** i)
-    return None
+            continue
+        if r.status_code == 404:
+            return None
+        if r.status_code == 200:
+            return r.content
+        await asyncio.sleep(90 * (i + 1) if r.status_code in (403, 429) else 2 ** i)
+    raise ArchiveBlocked(url)
 
 
 async def symbols_mt4(c: httpx.AsyncClient) -> list[str]:
@@ -117,8 +123,8 @@ async def fetch_rest(rest, sym: str, start_ms: int, end_ms: int, tf: str = "15")
     return _join(parts)
 
 
-async def download(out: Path, kind: str, symbols: list[str], start: date, end: date, parallel: int = 4) -> None:
-    out.mkdir(parents=True, exist_ok=True)
+async def download(out: Path, kind: str, symbols: list[str], start: date, end: date, parallel: int = 2) -> None:
+    out.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240 - one local call before any concurrency
     sem = asyncio.Semaphore(parallel)
     async with httpx.AsyncClient(timeout=180) as c:
         syms = symbols or await symbols_mt4(c)

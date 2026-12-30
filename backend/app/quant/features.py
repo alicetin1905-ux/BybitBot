@@ -6,7 +6,16 @@ import numpy as np
 from app.market.candles import TF_MS
 from app.quant import indicators as ta
 
-NEED = {"base": 260, "60": 210, "240": 60}
+# Base timeframe -> the two higher timeframes used for context ("h1" and "h4" below, whatever their real length).
+HTF = {"5": ("60", "240"), "15": ("60", "240"), "30": ("60", "240"), "60": ("240", "D")}
+LABEL = {"5": "5m", "15": "15m", "30": "30m", "60": "1H", "240": "4H", "D": "1D"}
+
+
+def history_needed(base_tf: str) -> dict[str, int]:
+    a, b = HTF[base_tf]
+    return {base_tf: 260, a: 210, b: 55}
+
+
 REGIMES = ["Sideways", "Strong bullish trend", "Weak bullish trend", "Strong bearish trend", "Weak bearish trend",
            "High volatility", "Low volatility", "Volatility expansion", "Volatility compression",
            "Breakout environment", "Reversal environment", "Unstable environment"]
@@ -62,8 +71,9 @@ class Frame:
             # Higher timeframes
             close_t = b.t + TF_MS[base_tf]
             self.h1, self.h4 = TF(h1), TF(h4)
-            self.i1 = np.searchsorted(h1[:, 0] + TF_MS["60"], close_t, side="right") - 1
-            self.i4 = np.searchsorted(h4[:, 0] + TF_MS["240"], close_t, side="right") - 1
+            self.htf = HTF[base_tf]
+            self.i1 = np.searchsorted(h1[:, 0] + TF_MS[self.htf[0]], close_t, side="right") - 1
+            self.i4 = np.searchsorted(h4[:, 0] + TF_MS[self.htf[1]], close_t, side="right") - 1
             self.h1_dir, self.h1_adx = self.at1(self.h1.trend_dir()), self.at1(self.h1.adx)
             self.h1_rsi = self.at1(self.h1.rsi)
             self.h4_dir = self.at4(self.h4.trend_dir())
@@ -129,7 +139,8 @@ class Frame:
             "ema50_dist_atr": r((b.c[i] - b.ema50[i]) / b.atr[i], 2), "vwap_dist_atr": r((b.c[i] - self.vwap[i]) / b.atr[i], 2),
             "structure": {1: "HH/HL", -1: "LH/LL", 0: "mixed"}[int(self.structure[i])],
             "swing_high": r(b.sh[i], 10), "swing_low": r(b.sl[i], 10), "prev_day_high": r(self.pdh[i], 10),
-            "prev_day_low": r(self.pdl[i], 10), "h1_trend": int(np.nan_to_num(self.h1_dir[i])),
-            "h1_adx": r(self.h1_adx[i], 1), "h1_rsi": r(h1.rsi[j], 1), "h4_trend": int(np.nan_to_num(self.h4_dir[i])),
+            "prev_day_low": r(self.pdl[i], 10), "higher_timeframes": [LABEL[x] for x in self.htf],
+            "htf1_trend": int(np.nan_to_num(self.h1_dir[i])),
+            "htf1_adx": r(self.h1_adx[i], 1), "htf1_rsi": r(h1.rsi[j], 1), "htf2_trend": int(np.nan_to_num(self.h4_dir[i])),
             "trend": int(self.trend[i]), "regime": REGIMES[int(self.regime[i])],
             "volatility_state": {-2: "compression", -1: "low", 0: "normal", 1: "expansion", 2: "high"}[int(self.vol_state[i])]}

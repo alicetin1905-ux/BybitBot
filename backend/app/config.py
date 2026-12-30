@@ -52,7 +52,7 @@ class ExitConfig(BaseSettings):
     breakeven_after_tp1: bool = True
     lock_r_after_tp2: float = 1.0
     trail_atr_after_tp2: float = 2.5
-    max_hold_bars: int = 192  # base-timeframe bars (192 x 15m = 48h)
+    max_hold_bars: int = 192  # base-timeframe bars (192 x 1h = 8 days)
     structure_exit: bool = True
     momentum_exit: bool = True
 
@@ -93,10 +93,10 @@ class Settings(BaseSettings):
     # Universe filters
     min_turnover_24h: float = 5_000_000
     max_spread_bps: float = 15
-    min_age_days: int = 40
+    min_age_days: int = 60
     max_symbols: int = 400
     include_tradfi: bool = False
-    base_tf: Literal["5", "15", "30"] = "15"
+    base_tf: Literal["5", "15", "30", "60"] = "60"  # slower bars keep costs small relative to 1R; see TEST_REPORT.md
     ticker_interval_s: float = 5
     universe_interval_s: float = 900
     history_bars: int = 600
@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     min_ai_confidence: float = 0.55
     enabled_strategies: list[str] = ["trend", "breakout", "pullback", "momentum", "reversal"]
     entry_order: Literal["auto", "market", "limit"] = "auto"
-    limit_entry_timeout_s: float = 90
+    limit_entry_timeout_s: float = 0  # 0 = one base bar, as modelled in the backtest
     max_entry_drift_r: float = 0.25
 
     taker_fee: float = 0.00055

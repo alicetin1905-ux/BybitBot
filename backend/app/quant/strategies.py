@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from app.quant import indicators as ta
-from app.quant.features import REGIMES, Frame, R
+from app.quant.features import LABEL, REGIMES, Frame, R
 
 VERSION = "1.0.0"
 LONG, SHORT = "LONG", "SHORT"
@@ -80,7 +80,7 @@ class Strategy:
 class Trend(Strategy):
     name, order = "trend", "market"
     params = {"max_extension_atr": 1.5, "min_adx": 18}
-    description = "Continuation in an aligned 1H/4H trend after price reclaims the 20 EMA"
+    description = "Continuation in an aligned higher-timeframe trend after price reclaims the 20 EMA"
 
     def regimes(self, s): return trend_regime(s)
 
@@ -101,7 +101,8 @@ class Trend(Strategy):
         return .4 * (f.structure[i] == s) + .3 * min(f.h1_adx[i] / 35, 1) + .3 * min(f.vol_ratio[i] / 1.5, 1)
 
     def reasons(self, f, i, s):
-        return ["1H and 4H trend aligned", "reclaimed EMA20 and broke the prior bar", f"1H ADX {f.h1_adx[i]:.0f}"]
+        return [f"{LABEL[f.htf[0]]} and {LABEL[f.htf[1]]} trend aligned", "reclaimed EMA20 and broke the prior bar",
+                f"{LABEL[f.htf[0]]} ADX {f.h1_adx[i]:.0f}"]
 
 
 class Breakout(Strategy):
