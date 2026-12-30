@@ -49,13 +49,13 @@ async def preflight(s: Settings) -> bool:
             good &= say(len(u.eligible) > 0, "market data", f"{len(u.specs)} USDT perpetuals, {len(u.eligible)} eligible")
         except (BybitError, TransportError) as e:
             good &= say(False, "market data", str(e))
-        if s.ai_enabled and s.anthropic_api_key.get_secret_value():
+        from app.ai.provider import AIError, make_provider
+        if ai := make_provider(s):
             from app.ai.agents import FINAL
-            from app.ai.provider import AIError, make_provider
             from app.ai.schemas import FinalDecision
             try:
-                r = await make_provider(s).complete(FINAL, '{"connectivity_test":true,"setup":null,"reports":null}', FinalDecision, "low")
-                good &= say(True, "AI provider", f"{s.ai_model} answered {r.decision}")
+                r = await ai.complete(FINAL, '{"connectivity_test":true,"setup":null,"reports":null}', FinalDecision, "low")
+                good &= say(True, "AI provider", f"{s.ai_model} answered {r.decision}" + (" through Claude Code" if s.ai_provider == "claude_code" else ""))
             except AIError as e:
                 good &= say(False, "AI provider", str(e))
         else:

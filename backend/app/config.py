@@ -120,9 +120,13 @@ class Settings(BaseSettings):
 
     # AI
     ai_enabled: bool = True
-    ai_provider: Literal["anthropic", "none"] = "anthropic"
+    ai_provider: Literal["anthropic", "claude_code", "none"] = "anthropic"
     anthropic_api_key: SecretStr = SecretStr("")
     ai_base_url: str = ""
+    # claude_code: the Claude Code program on this computer with the operator's own subscription (personal use only)
+    claude_code_path: str = "claude"
+    claude_code_oauth_token: SecretStr = SecretStr("")  # optional, from `claude setup-token`; otherwise the normal sign-in
+    claude_code_max_calls_per_hour: int = Field(6, ge=1)
     ai_model: str = "claude-opus-5-6"
     ai_analyst_effort: Literal["low", "medium", "high"] = "low"
     ai_decision_effort: Literal["low", "medium", "high"] = "medium"

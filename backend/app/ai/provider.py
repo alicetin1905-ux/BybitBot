@@ -73,6 +73,11 @@ class Budget:
 
 
 def make_provider(s: Settings) -> Provider | None:
-    if not s.ai_enabled or s.ai_provider == "none" or not s.anthropic_api_key.get_secret_value():
+    if not s.ai_enabled or s.ai_provider == "none":
+        return None
+    if s.ai_provider == "claude_code":
+        from app.ai.claude_code import ClaudeCodeProvider
+        return ClaudeCodeProvider(s)
+    if not s.anthropic_api_key.get_secret_value():
         return None
     return AnthropicProvider(s)

@@ -64,7 +64,7 @@ export function AiPanel({ style }: P) {
   const d = ok ? v!.decision : null, c = d === 'LONG' ? 'text-up' : d === 'SHORT' ? 'text-down' : 'text-soft'
   return (
     <Section title="AI intelligence" icon={BrainCircuit} style={style} body="px-3.5 pb-2.5 flex flex-col gap-2" right={<>{!ai ? 'Not connected' : !ai.enabled ? 'Off' : active ? <span className="text-ai">Analyzing {base(active[0])}</span> : null}<Open view="ai" name="AI intelligence" /></>}>
-      {ai && !ai.enabled && <p className="text-[12.5px] text-soft">No AI provider key is configured. The rules decide alone and need a higher score.</p>}
+      {ai && !ai.enabled && <p className="text-[12.5px] text-soft">The AI is not configured. The rules decide alone and need a higher score.</p>}
       {(ai?.failures ?? 0) > 0 && <p role="alert" className="text-[12.5px] text-warn">The last {ai!.failures} analyses failed: {words(ai!.status)}. No trade relies on them.</p>}
       <div className="flex min-h-[8.7rem] flex-1 items-center gap-2">
         <Brain className="h-full max-h-40 min-h-24 min-w-0 flex-1 object-contain [filter:drop-shadow(0_0_12px_rgb(255_140_20/.45))]" />
@@ -73,7 +73,7 @@ export function AiPanel({ style }: P) {
       {!symbol ? <Empty>No analysis yet. Markets are analyzed when a setup passes the score threshold.</Empty> : <>
         <div className="grid shrink-0 grid-cols-[1.5fr_1fr] gap-2">
           <div className="flex items-center justify-between px-3.5 py-1.5 surface-hot"><div><div className="text-[12.5px] uppercase">Final decision</div><div className={`text-[25px] leading-7 font-semibold ${c}`}>{active ? 'Working' : d ? words(d) : v ? 'No answer' : 'None'}</div></div>{(d === 'LONG' || d === 'SHORT') && <span aria-hidden className={`text-[34px] leading-none ${c}`}>{d === 'LONG' ? '⬈' : '⬊'}</span>}</div>
-          <div tabIndex={0} data-tip="What the model states, lowered for each disagreement and each missing report. It is not calibrated: 70% does not mean that 70 of 100 such trades win." className="px-3 py-1.5 text-center surface-off"><div className="text-[12.5px] text-soft">Confidence</div><div className={`num text-[22px] leading-6 font-medium ${c}`}>{ok ? pct(v!.confidence, 0) : '–'}</div><div className="text-[11px] leading-3 text-dim">not calibrated</div></div>
+          <div tabIndex={0} data-tip={(ai?.single_call ? 'All analysts answered in one call, so they did not judge independently of each other. ' : '') + "What the model states, lowered for each disagreement and each missing report. It is not calibrated: 70% does not mean that 70 of 100 such trades win."} className="px-3 py-1.5 text-center surface-off"><div className="text-[12.5px] text-soft">Confidence</div><div className={`num text-[22px] leading-6 font-medium ${c}`}>{ok ? pct(v!.confidence, 0) : '–'}</div><div className="text-[11px] leading-3 text-dim">not calibrated</div></div>
         </div>
         <div className="grid shrink-0 grid-cols-[1.35fr_1fr] gap-3">
           <div className="min-w-0"><h3 className="truncate text-[14px]">{base(symbol)}: {setup ? <><SideTag side={setup.side} /> {setup.strategy}</> : last?.symbol === symbol ? `decided ${when(last.ts)}` : 'no setup'}</h3><p className="line-clamp-2 text-[12.5px] leading-4 text-soft">{ok ? v!.rationale : setup ? setup.reasons.join('. ') : conditions(markets.get(symbol), status?.btc).slice(0, 2).map((x) => x.join(': ')).join('. ')}</p></div>

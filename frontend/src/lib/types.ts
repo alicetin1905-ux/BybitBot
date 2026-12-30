@@ -40,7 +40,7 @@ export interface Lists {
 }
 export interface AiStatus {
   enabled: boolean; model: string | null; status: string; last_ok: number | null; failures: number
-  calls_last_hour: number; calls_per_hour: number; active: Record<string, Record<string, string>>
+  calls_last_hour: number; calls_per_hour: number; active: Record<string, Record<string, string>>; single_call?: boolean
 }
 export interface Status {
   environment: string; mode: 'STOPPED' | 'RUNNING' | 'PAUSED'; phase: Phase; phase_symbol: string; ready: boolean

@@ -48,6 +48,23 @@ Run only one backend per Bybit account.
 Set `ANTHROPIC_API_KEY`. Each candidate costs seven calls (six analysts, one decision), each closed trade one more, capped
 by `AI_MAX_CALLS_PER_HOUR`. The default model needs an organisation with 30-day data retention.
 
+### With a Claude subscription instead of an API key
+For your own use, without Docker. Install Claude Code, run `claude` once and sign in, then set in `backend/.env`:
+```
+AI_PROVIDER=claude_code
+```
+- One setup costs one call instead of seven, at most `CLAUDE_CODE_MAX_CALLS_PER_HOUR` (6). All six reports come from that one
+  answer, so the analysts are **not independent** of each other. Closed trades are not reviewed.
+- Claude Code runs in an empty folder without tools, settings, plugins or MCP servers. It gets only the measured values of the
+  setup, and none of the bot's keys. An `ANTHROPIC_API_KEY` is ignored, so nothing is billed per call through it.
+- When the plan's limit is reached the bot stops asking for 30 minutes, after a failed sign-in for 10. Without an AI answer only
+  setups with a score of `MIN_SCORE_WITHOUT_AI` or more are traded.
+- If the normal sign-in does not work in the background, run `claude setup-token` and set `CLAUDE_CODE_OAUTH_TOKEN` in `backend/.env`.
+- Anthropic's plan limits assume "ordinary, individual usage". Whether a bot that runs all day is ordinary is not stated.
+  Offering the bot to others needs an API key.
+- Test with `.venv/bin/python -m app.cli preflight`; that asks one real question.
+
+
 ## Studies
 Docker images contain no price history. Download it on the host; it is mounted read-only:
 `cd backend && uv sync && .venv/bin/python -m app.cli download --kind mt4`

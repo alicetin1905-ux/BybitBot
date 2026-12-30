@@ -12,7 +12,7 @@
 ## Automated tests
 | Suite | Result | Command |
 |---|---|---|
-| Backend | 176 passed | `cd backend && .venv/bin/pytest -q -n 4` |
+| Backend | 194 passed | `cd backend && .venv/bin/pytest -q -n 4` |
 | Frontend unit | 25 passed | `cd frontend && npm test` |
 | Browser, panels against backend figures, all sizes | 67 of 67 | `node e2e/panels.cjs <url> <password>` |
 | Browser, faults | 24 of 24 | `node e2e/faults.cjs <url> <password> <viewer password>` |
@@ -41,6 +41,10 @@ The likely cause is timing under load; this is not proven.
 
 The redesigned dashboard was checked against the content security policy in the browser, without violations. The nginx container
 itself was not rebuilt after the redesign.
+
+Claude Code with a subscription: the bot's side is tested against a stand-in program (answers, bad output, limits, sign-in, timeouts,
+no tools, no secrets passed on). The real program 2.1.358 was also run against a local imitation of the API. It has **not** been
+run with a real subscription.
 
 ## Dashboard performance
 `node e2e/bench.cjs <url> <password>`, 305 markets, 1600x950, **software rendering without a graphics card**, one run.

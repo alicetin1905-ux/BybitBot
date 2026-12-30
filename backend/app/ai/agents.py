@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 
 from app.ai.provider import AIError, Budget, Provider
-from app.ai.schemas import AnalystReport, FinalDecision, TradeReviewReport
+from app.ai.schemas import AnalystReport, CommitteeReport, FinalDecision, TradeReviewReport
 from app.config import Settings
 
 log = logging.getLogger("ai")
@@ -38,6 +38,12 @@ You receive the measured setup and the reports of six specialists. Weigh the evi
 - Return WAIT when the idea is sound but timing, extension or missing data argues against entering now.
 - Return NO_TRADE when the thesis is weak, the specialists conflict materially, or costs outweigh the setup. Passing is always acceptable.
 Never return the side opposite to the proposal; use NO_TRADE. Lower your confidence for every material disagreement or missing input. Propose stop_price only if a supplied structural level clearly makes a better stop than the proposed one. Position size is not yours to decide."""
+
+# One call instead of seven. The reports are then no longer independent of each other, and the dashboard says so.
+COMMITTEE = COMMON.format(role="complete panel of six specialists and the Final Decision Agent",
+                          area="fill in all six reports first, each strictly from its own area, then the decision.") + \
+    "\n\nAreas:\n" + "\n".join(f"- {k} ({role}): {area}" for k, (role, area) in ANALYSTS.items()) + \
+    "\n\nThen the field `final`:\n" + FINAL
 
 REVIEW = """You review one closed demo trade for a systematic trading desk. Judge the process with the information available at entry, separately from the outcome: a losing trade can be well executed and a winning one poor. Use only the supplied values. One trade proves nothing, so phrase any suggested change as a hypothesis for backtesting, or return null."""
 
@@ -95,12 +101,16 @@ def valid_stop(side: str, entry: float, stop: float, proposed: float | None) -> 
 class AiDesk:
     def __init__(self, s: Settings, provider: Provider | None):
         self.s, self.provider = s, provider
-        self.budget = Budget(s.ai_max_calls_per_hour)
+        self.budget = Budget(s.claude_code_max_calls_per_hour if self.single_call else s.ai_max_calls_per_hour)
         self.sem = asyncio.Semaphore(6)
         self.last_status = "disabled" if provider is None else "idle"
         self.last_ok = 0.0
         self.failures = 0
         self.active: dict[str, dict[str, str]] = {}  # symbol -> agent -> state, for the dashboard
+
+    @property
+    def single_call(self) -> bool:
+        return getattr(self.provider, "single_call", False)
 
     async def _call(self, system: str, payload: dict, schema, effort: str):
         async with self.sem:
@@ -118,7 +128,7 @@ class AiDesk:
     async def analyse(self, side: str, payload: dict, on_progress=lambda: None) -> Verdict:
         if self.provider is None:
             return Verdict("disabled", rationale="AI provider not configured")
-        if not self.budget.take(len(ANALYSTS) + 1):
+        if not self.budget.take(1 if self.single_call else len(ANALYSTS) + 1):
             return Verdict("budget", rationale="hourly AI call budget used up")
         t0, sym = time.monotonic(), payload["symbol"]
         state = self.active[sym] = dict.fromkeys([*ANALYSTS, "final"], "waiting")
@@ -141,16 +151,28 @@ class AiDesk:
                 state[name] = "failed"
             on_progress()
         try:
-            await asyncio.gather(*(analyst(n) for n in ANALYSTS))
+            if self.single_call:
+                state.update(dict.fromkeys(state, "running"))
+                on_progress()
+                try:
+                    c = await self._call(COMMITTEE, payload, CommitteeReport, self.s.ai_decision_effort)
+                except TimeoutError as e:
+                    raise AIError("timeout") from e
+                reports.update({k: getattr(c, k) for k in ANALYSTS})
+            else:
+                await asyncio.gather(*(analyst(n) for n in ANALYSTS))
             dumped = {k: reports[k].model_dump() for k in ANALYSTS if k in reports}
             if len(reports) < len(ANALYSTS) - 1 or "risk" not in reports:
                 raise errors[0] if errors else AIError("invalid_output")
-            state["final"] = "running"
-            on_progress()
-            try:
-                f = await self._call(FINAL, {"setup": payload, "reports": dumped}, FinalDecision, self.s.ai_decision_effort)
-            except TimeoutError as e:
-                raise AIError("timeout") from e
+            if self.single_call:
+                f = c.final
+            else:
+                state["final"] = "running"
+                on_progress()
+                try:
+                    f = await self._call(FINAL, {"setup": payload, "reports": dumped}, FinalDecision, self.s.ai_decision_effort)
+                except TimeoutError as e:
+                    raise AIError("timeout") from e
             dec, conf, note = reconcile(side, f, reports)
             self._done(True, "ok")
             return Verdict("ok", dec, conf, f.confidence, f"{f.rationale} [{note}]" if note else f.rationale, f.disagreements,
@@ -170,7 +192,8 @@ class AiDesk:
             on_progress()
 
     async def review(self, payload: dict) -> TradeReviewReport | None:
-        if self.provider is None or not self.s.ai_review_trades or not self.budget.take(1):
+        # With a subscription the few calls per hour are kept for decisions.
+        if self.provider is None or self.single_call or not self.s.ai_review_trades or not self.budget.take(1):
             return None
         try:
             return await self._call(REVIEW, payload, TradeReviewReport, self.s.ai_analyst_effort)
@@ -181,4 +204,5 @@ class AiDesk:
     def status(self) -> dict:
         return {"enabled": self.provider is not None, "model": getattr(self.provider, "model", None),
                 "status": self.last_status, "last_ok": self.last_ok or None, "failures": self.failures,
-                "calls_last_hour": self.budget.used(), "calls_per_hour": self.budget.per_hour, "active": self.active}
+                "calls_last_hour": self.budget.used(), "calls_per_hour": self.budget.per_hour, "active": self.active,
+                "single_call": self.single_call}

@@ -24,6 +24,17 @@ class FinalDecision(BaseModel):
     stop_price: float | None = Field(description="A better structural stop, or null to keep the proposed one")
 
 
+class CommitteeReport(BaseModel):
+    """All six reports and the decision in one answer."""
+    trend: AnalystReport
+    momentum: AnalystReport
+    liquidity: AnalystReport
+    regime: AnalystReport
+    risk: AnalystReport
+    correlation: AnalystReport
+    final: FinalDecision
+
+
 class TradeReviewReport(BaseModel):
     thesis_valid: bool
     entry_quality: Literal["good", "acceptable", "poor"]

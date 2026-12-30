@@ -88,7 +88,7 @@ export function Intelligence({ style }: { style?: React.CSSProperties }) {
   const { status, markets } = useStore(), { ai, active, past, last, symbol, setup, v } = useFocus()
   return (
     <Section title="AI intelligence" icon={BrainCircuit} style={style} right={!ai ? 'Not connected' : !ai.enabled ? 'Off' : active ? <span className="text-ai">Analyzing {base(active[0])}</span> : 'Ready'}>
-      {ai && !ai.enabled && <p className="mb-3 rounded-md border border-line p-2 text-soft">The AI is off because no provider key is configured. The rules decide alone and need a higher score.</p>}
+      {ai && !ai.enabled && <p className="mb-3 rounded-md border border-line p-2 text-soft">The AI is off because it is not configured. The rules decide alone and need a higher score.</p>}
       {(ai?.failures ?? 0) > 0 && <p role="alert" className="mb-3 text-warn">The last {ai!.failures} analyses failed: {words(ai!.status)}. No trade relies on a failed analysis.</p>}
       <Agents run={active?.[1]} v={v} />
       {!symbol ? <Empty>No analysis yet. Markets are analyzed when a setup passes the score threshold.</Empty> : <>
