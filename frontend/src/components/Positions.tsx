@@ -21,7 +21,7 @@ export function PositionTable({ onClose, full }: { onClose?: (s: string) => void
   const [open, setOpen] = useState<string | null>(null), [now, setNow] = useState(Date.now())
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(i) }, [])
   const shown = ps.find((p) => p.symbol === open)
-  const head = full ? ['Market', 'PnL', 'PnL %', 'Entry', 'Mark', 'Size', 'Lev.', 'Margin', 'SL', 'Next TP', 'At risk', 'Share of equity', 'Age', 'Strategy', 'Status', ''] : ['Symbol', 'Direction', 'Entry', 'Current', 'PnL', 'Size', 'SL / TP', 'Status', '']
+  const head = full ? ['Market', 'PnL', 'PnL %', 'Entry', 'Mark', 'Size', 'Lev.', 'Margin', 'SL', 'Next TP', 'At risk', 'Share of equity', 'Age', 'Strategy', 'Status', ''] : ['Market', 'Entry', 'Current', 'PnL', 'Size', 'SL / TP', 'Status', '']
   return (
     <div className={full ? '' : 'tight'}>
       <Table head={head} empty={!ps.length && 'No open positions'}>
@@ -33,7 +33,7 @@ export function PositionTable({ onClose, full }: { onClose?: (s: string) => void
               <td>{stop(p)}</td><td>{price(p.targets?.[p.tp_done])}</td><td>{usd(p.risk)}</td><td>{pct(p.notional / (account.equity || 1), 0)}</td><td>{age(p, now)}</td><td className="font-sans">{p.strategy ?? '–'}</td>
               <td className={`font-sans ${p.managed ? 'text-soft' : 'text-warn'}`}>{status(p)}</td>
             </> : <>
-              <td><span className="flex items-center gap-2 font-medium"><Coin name={base(p.symbol)} />{base(p.symbol)}</span></td><td className={`font-medium ${p.side === 'LONG' ? 'text-up' : 'text-down'}`}>{p.side}</td>
+              <td><span className="flex items-center gap-2 font-medium"><Coin name={base(p.symbol)} /><span className="leading-4">{base(p.symbol)}<br /><SideTag side={p.side} /></span></span></td>
               <td>{price(p.entry)}</td><td>{price(p.mark)}</td>
               <Two a={<span className={tone(p.upl)}>{gain(p)}</span>} b={<span className={tone(p.upl)}>{signed(p.upl)}</span>} />
               <Two a={usd(p.notional, 0)} b={`${num(p.leverage, 1)}x, risk ${usd(p.risk, 0)}`} /><Two a={stop(p)} b={price(p.targets?.[p.tp_done])} />

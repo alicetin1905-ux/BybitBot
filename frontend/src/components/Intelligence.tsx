@@ -34,7 +34,7 @@ function Agents({ run, v }: { run?: Record<string, string>; v?: Verdict | null }
       const M = st === 'running' ? LoaderCircle : st === 'done' ? CircleCheck : st === 'failed' ? CircleX : CircleDashed
       return (
         <li key={k} data-agent={k} data-state={st} className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${st === 'running' ? 'border-ai/60 bg-ai/10' : 'border-line'} ${k === 'final' ? 'col-[1/-1]' : ''}`}>
-          <Icon size={13} aria-hidden className={k === 'final' ? 'text-gold' : 'text-aiblue'} /><span className="truncate">{n}</span>
+          <Icon size={13} aria-hidden className={k === 'final' ? 'text-gold' : 'text-ai'} /><span className="truncate">{n}</span>
           <span className="ml-auto flex items-center gap-1">{stance ? <SideTag side={stance} /> : <span className="text-dim">{st}</span>}<M size={12} aria-hidden className={st === 'running' ? 'animate-spin text-ai' : st === 'done' ? 'text-up' : st === 'failed' ? 'text-warn' : 'text-dim'} /></span>
         </li>)
     })}</ul>

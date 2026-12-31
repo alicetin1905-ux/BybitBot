@@ -23,7 +23,8 @@ Ground rule: the browser shows what the backend reports. It computes no signal, 
 |---|---|---|
 | Status bar | `/system/status` | `hello`, `status`, `phase` |
 | KPI strip | `/account/summary`, `/performance?days=` | `status.account`, `positions` |
-| Core globe | `/market/scanner` | `markets`, `progress`, `phase`, `setup`, `event` |
+| Order book | `/market/{symbol}/book`, every second | - |
+| Towers and globe | `/market/scanner` | `markets`, `progress`, `phase`, `setup`, `event` |
 | Scanner funnel | `/market/opportunities` | `progress`, `setups`, `setup`, `status.lists` |
 | AI intelligence | `/ai/analyses`, `/ai/agents` | `ai`, `verdict`, `setup` |
 | Market scanner | `/market/scanner` | `markets` |
@@ -74,10 +75,18 @@ Rules, all in `frontend/src/three/layout.ts`:
 - **Latitude** is the rank of the correlation with BTC inside the sector: north is most correlated.
 - **Size** is `log10` of 24h turnover, normalised between 1M and 10B USDT.
 - **Height above the surface** is the setup score. Markets without a setup lie on the surface.
-- **Colour**: gold is one of the three best valid setups; yellow is elevated risk (unstable, high volatility or no data); green and red are trend; grey is neutral, blue is being analyzed.
+- **Colour**: gold is one of the three best valid setups; orange is elevated risk (unstable, high volatility or no data); green and red are trend; grey is neutral, blue is being analyzed.
 - When fewer than half of the markets have a group, the view is labelled "Visual market universe" and position carries no meaning.
 
 Motion with meaning: a flash is an analysed market, a sweep is a running scan, a beam is a valid setup or a position, travelling light is an order. The slow rotation of globe and rings is decoration and stops with "reduced motion".
+
+## 5b. Order book landscape
+
+`three/Stage.tsx` draws it, `lib/book.ts` prepares it. `GET /market/{symbol}/book` returns up to 50 levels a side. The engine subscribes to
+the book of a market somebody looks at, for 60 seconds after the last request and for three markets at most. These books live in
+`Engine.feed`. Scoring, AI and execution read only `Engine.books`, which holds markets under decision or in a position, so looking at a market
+never changes a decision (`test_watching_a_book_never_feeds_decisions`). A book older than 15 seconds is not sent.
+Bloom, tone mapping and edge smoothing come from the `postprocessing` package and run from Medium quality on a graphics card.
 
 ## 6. What is deliberately not shown
 

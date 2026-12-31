@@ -39,14 +39,17 @@ run(async ({ url, password, check, browser, page, login, tab, seen, api, until, 
   check('risk state', (await p.locator('section[aria-label="Risk monitor"]').innerText()).toUpperCase().includes(st.risk.state), st.risk.state)
   const uni = await p.locator('section[aria-label="Market universe"]').innerText(), mk = (await api(p, '/market/scanner')).rows.filter((r) => r.eligible), up = mk.filter((r) => r.trend > 0).length
   check('universe counts', Math.abs(parseInt(/Bullish trend\s+(\d+)/.exec(uni)?.[1]) - up) <= 5, `bullish ${/Bullish trend\s+(\d+)/.exec(uni)?.[1]}, backend ${up}`)
-  const box = await p.locator('section[aria-label="Market universe"] canvas').first().boundingBox(), chartName = () => p.locator('section[aria-label=Chart] h2').innerText(), was = await chartName()
+  const box = await p.locator('section[aria-label="Order book"] canvas').first().boundingBox(), chartName = () => p.locator('section[aria-label=Chart] h2').innerText(), was = await chartName()
   let hit = false
-  for (let i = 0; i < 60 && !hit; i++) { const a = i * 2.4, r = 20 + i; await p.mouse.click(box.x + box.width / 2 + Math.cos(a) * r, box.y + box.height * 0.46 + Math.sin(a) * r); await p.waitForTimeout(90); hit = (await chartName()) !== was }
+  for (let i = 0; i < 40 && !hit; i++) { await p.mouse.click(box.x + box.width * (0.3 + (i % 8) * 0.045), box.y + box.height * (0.24 + Math.floor(i / 8) * 0.035)); await p.waitForTimeout(90); hit = (await chartName()) !== was }
   if (hit) {
     const sym = (await chartName()).split('/')[0]; await p.waitForTimeout(900)
-    check('a click on the globe selects a market, and chart and AI follow', (await p.locator(`[aria-label^="${sym}USDT candlestick"]`).count()) === 1 && (await p.locator('section[aria-label="AI intelligence"] h3').allInnerTexts()).some((t) => t.includes(sym)), sym)
+    check('a click on a tower selects a market, and chart, order book and AI follow', (await p.locator(`[aria-label^="${sym}USDT candlestick"]`).count()) === 1 && (await p.locator('section[aria-label="AI intelligence"] h3').allInnerTexts()).some((t) => t.includes(sym)) && (await p.locator('section[aria-label="Order book"] h2').first().innerText()).startsWith(sym + ' '), sym)
     await shot('selected')
-  } else check('a click on the globe selects a market', false)
+  } else check('a click on a tower selects a market', false)
+  await p.click('[data-market=BTCUSDT]'); await p.locator('section[aria-label="Order book"] h2:text-is("BTC order book")').waitFor()
+  const ladder = p.locator('[aria-label="Best bids and asks"]'); await ladder.waitFor()
+  check('order book equals the backend', await until(async () => { const k = await api(p, '/market/BTCUSDT/book'), t = (await ladder.innerText()).replace(/,/g, ''); return k.ts && k.bids.length > 10 && [k.bids[0][0], k.asks[0][0], k.bids[4][0], k.asks[4][0]].every((x) => t.includes(String(x))) }))
   await p.click('button:has-text("Bearish trend")'); check('legend highlights a group', (await p.locator('button:has-text("Bearish trend")').getAttribute('aria-pressed')) === 'true'); await p.click('button:has-text("Bearish trend")')
   await tab(p, '3D universe'); await p.locator('[aria-label="3D view"]').waitFor(); check('selection card in the 3D universe', !hit || await p.locator('aside[aria-label$=" details"]').isVisible()); if (hit) await p.click('[aria-label="Clear selection"]')
   for (const x of ['Factors', 'Portfolio', 'Globe']) { await p.click(`[aria-label="3D view"] button:text-is("${x}")`); await p.waitForTimeout(700) }
@@ -69,7 +72,7 @@ run(async ({ url, password, check, browser, page, login, tab, seen, api, until, 
   await p.click('[aria-label="Add BTC to favorites"]'); await p.fill('[aria-label="Search markets"]', ''); await p.selectOption('[aria-label="Filter markets"]', 'favorites'); await p.waitForTimeout(300)
   check('favorites', (await rows.count()) === 2)
   await rows.nth(1).click(); check('selection opens details with a chart', await until(() => p.locator('[aria-label^="BTCUSDT candlestick"] canvas').count())); await p.waitForTimeout(1200); await shot('markets')
-  const px = await p.evaluate(() => [...document.querySelectorAll('[aria-label^="BTCUSDT candlestick"] canvas')].reduce((k, c) => { const d = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : []; for (let i = 0; i < d.length; i += 4) if ((d[i] === 34 && d[i + 1] === 224) || (d[i] === 255 && d[i + 1] === 74)) k++; return k }, 0))
+  const px = await p.evaluate(() => [...document.querySelectorAll('[aria-label^="BTCUSDT candlestick"] canvas')].reduce((k, c) => { const d = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : []; for (let i = 0; i < d.length; i += 4) if ((d[i] === 32 && d[i + 1] === 178) || (d[i] === 239 && d[i + 1] === 69)) k++; return k }, 0))
   check('candles are drawn', px > 300, `${px} candle pixels`)
   await p.selectOption('[aria-label="Filter markets"]', 'all'); await p.selectOption('[aria-label="Minimum volume"]', '1000000000'); await p.waitForTimeout(300)
   const big = (await api(p, '/market/scanner')).rows.filter((r) => r.eligible && r.turnover >= 1e9).length, said = parseInt(await p.locator('text=/^\\d+ markets?$/').innerText())

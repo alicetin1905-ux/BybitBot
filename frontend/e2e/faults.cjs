@@ -64,6 +64,15 @@ run(async ({ url, viewer, check, browser, page, login, tab, seen, api, until, qu
   check('empty account shows zeros and empty states', (await z.locator('[data-kpi="Equity"]').textContent()) === '0.00' && await seen(z, 'No open positions') && !/NaN|Infinity|undefined/.test(await z.locator('main').innerText()))
   await tab(z, 'Journal'); check('empty journal', await seen(z, 'No closed trades yet'))
 
+  // Start animation: ticks follow real data, it never keeps the controls covered, and it respects reduced motion.
+  const state = await z.context().storageState(), start = async (o = {}, cut) => { const q = await page(b, { storageState: state, ...o }); await quality(q, 'off'); if (cut) { await q.routeWebSocket(/\/api\/ws/, () => {}); await q.route('**/api/{market,system,account}/**', (r) => r.abort()) } await q.goto(url, { waitUntil: 'commit' }); await q.waitForSelector('nav[aria-label=Views]'); return q }
+  const i1 = await start(), ticks = (q) => q.locator('[data-intro] li .text-up').count()
+  check('start animation ticks real steps and opens', await until(async () => (await ticks(i1)) === 4, 5000) && await until(async () => !(await i1.locator('[data-intro]').count()), 3000)); await i1.context().close()
+  const i2 = await start({}, true); await i2.waitForTimeout(1800); const none = await ticks(i2)
+  check('start animation claims nothing without data, and still opens', none === 0 && await until(async () => !(await i2.locator('[data-intro]').count()), 5000), `${none} ticks`); await i2.context().close()
+  const i3 = await start(); await i3.mouse.click(300, 300); check('a click skips the start animation', await until(async () => !(await i3.locator('[data-intro]').count()), 1500)); await i3.context().close()
+  const i4 = await start({ reducedMotion: 'reduce' }); check('no start animation with reduced motion', !(await i4.locator('[data-intro]').count())); await i4.context().close()
+
   const v = await page(b); await quality(v, 'off'); await login(v, 'viewer', viewer)
   check('viewer sees no trading controls', (await v.locator('button:has-text("Emergency stop"), button:has-text("Pause trading"), button:has-text("Close all")').count()) === 0)
   const call = (path, h = {}) => v.evaluate(async ([x, y]) => (await fetch('/api' + x, { method: 'POST', headers: { 'content-type': 'application/json', ...y }, body: '{}' })).status, [path, h])

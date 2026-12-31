@@ -6,9 +6,9 @@ import { Dock, useActions, type Notice } from './components/Controls'
 import { Feed, label } from './components/Feed'
 import { Inspector } from './components/Inspector'
 import { Kpis, KpiStrip } from './components/Kpis'
+import { Intro } from './components/Intro'
 import { Login } from './components/Login'
 import { MarketTable } from './components/MarketTable'
-import { Nav } from './components/Nav'
 import { Positions } from './components/Positions'
 import { AiPanel, CoreStage, PerformancePanel, RiskPanel, UniversePanel } from './components/Panels'
 import { Scanner } from './components/Scanner'
@@ -66,8 +66,7 @@ function Dashboard({ operator }: { operator: boolean }) {
       <StatusBar onLogout={async () => { await post('/auth/logout').catch(() => {}); set({ user: null }) }} />
       <LinkBanner />
       {view === 'command' && wide && <KpiStrip />}
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <Nav />
+      <div className="flex min-h-0 flex-1 flex-col">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
           {view === 'command' ? !wide && <KpiStrip /> : view === 'positions' && <Kpis />}
           <div className={`min-h-0 flex-1 ${conn === 'live' ? '' : 'stale'}`}>
@@ -79,6 +78,7 @@ function Dashboard({ operator }: { operator: boolean }) {
       </div>
       <Dock actions={actions} operator={operator} />
       {actions.dialog}
+      <Intro />
       <div aria-live="polite" className="pointer-events-none fixed right-3 bottom-24 z-50 flex w-88 max-w-[92vw] flex-col gap-2">
         <AnimatePresence>{toasts.map((t) => <motion.div key={t.id} layout initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={`pointer-events-auto rounded border bg-raised p-3 shadow-xl ${t.bad ? 'border-warn' : 'border-edge'}`}>{t.node}</motion.div>)}</AnimatePresence>
       </div>

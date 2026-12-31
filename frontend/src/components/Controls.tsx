@@ -92,16 +92,16 @@ function SystemState() {
   const [Icon, c, text] = !known ? [CircleHelp, 'text-dim', 'Not current'] as const : bad.length ? [CircleX, 'text-down', bad.map((l) => `${l.name}: ${l.text}`).join(', ')] as const : warn.length ? [TriangleAlert, 'text-warn', warn.map((l) => `${l.name}: ${l.text}`).join(', ')] as const
     : s?.mode === 'STOPPED' ? [CircleMinus, 'text-soft', 'Operational, trading stopped'] as const : [CircleCheck, 'text-up', 'All systems operational'] as const
   return (
-    <button aria-label="Engine state" onClick={() => set({ view: 'risk' })} data-tip={lights.map((l) => `${l.name}: ${l.text}`).join('\n')} className="flex h-full w-full min-w-0 items-center gap-3 surface px-4 py-2 text-left">
-      <Icon size={32} aria-hidden className={`shrink-0 ${c}`} /><span className="min-w-0"><span className="block text-[13px] uppercase">System status</span><span className={`block truncate text-[15px] ${c}`}>{text}</span></span>
+    <button aria-label="Engine state" onClick={() => set({ view: 'risk' })} data-tip={lights.map((l) => `${l.name}: ${l.text}`).join('\n')} className="flex h-full w-full min-w-0 items-center gap-2.5 surface px-3 py-1 text-left">
+      <Icon size={20} aria-hidden className={`shrink-0 ${c}`} /><span className="min-w-0"><span className="block text-[11.5px] text-dim">System status</span><span className={`block truncate text-[13px] ${c}`}>{text}</span></span>
     </button>
   )
 }
 function LatestEvent() {
   const e = useStore((s) => s.events.at(-1)), set = useStore((s) => s.set)
   return (
-    <button aria-label="Latest event" onClick={() => set({ view: 'activity' })} data-tip="Open the activity feed" className="flex h-full w-full min-w-0 items-center gap-3 surface px-4 py-2 text-left">
-      <Zap size={28} aria-hidden className="shrink-0 fill-info text-info" /><span className="min-w-0"><span className="block text-[13px] uppercase">Latest event</span><span className="block truncate text-[13.5px]">{e ? <><span className="num text-gold">{new Date(e.ts * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span> <span className="text-soft">{label(e)}: {e.message}</span></> : <span className="text-soft">None yet</span>}</span></span>
+    <button aria-label="Latest event" onClick={() => set({ view: 'activity' })} data-tip="Open the activity feed" className="flex h-full w-full min-w-0 items-center gap-2.5 surface px-3 py-1 text-left">
+      <Zap size={18} aria-hidden className="shrink-0 text-info" /><span className="min-w-0"><span className="block text-[11.5px] text-dim">Latest event</span><span className="block truncate text-[13px]">{e ? <><span className="num text-gold">{new Date(e.ts * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span> <span className="text-soft">{label(e)}: {e.message}</span></> : <span className="text-soft">None yet</span>}</span></span>
     </button>
   )
 }
@@ -111,16 +111,16 @@ export function Dock({ actions, operator }: { actions: ReturnType<typeof useActi
   const [all, setAll] = useState(false) // small screens show the next sensible command and the emergency stop
   const lead = s?.kill.length || s?.mode === 'PAUSED' ? 'resume' : s?.mode === 'STOPPED' ? 'start' : 'pause' // start, pause and resume share one place: only one of them can apply
   const info = <><div className="min-w-0 max-lg:hidden"><SystemState /></div><div className="min-w-0 max-lg:hidden"><LatestEvent /></div></>
-  if (!operator) return <footer className="grid shrink-0 items-center gap-2.5 px-2.5 pb-2.5 lg:grid-cols-[1fr_1.4fr_2fr]">{info}<p className="surface px-4 py-3 text-soft">Read-only access. Trading commands need the operator account.</p></footer>
+  if (!operator) return <footer className="grid shrink-0 items-center gap-2 border-t border-line bg-panel px-2 py-2 lg:grid-cols-[1fr_1.4fr_2fr]">{info}<p className="surface px-4 py-3 text-soft">Read-only access. Trading commands need the operator account.</p></footer>
   return (
-    <footer aria-label="Trading controls" className="grid shrink-0 grid-cols-2 gap-2.5 px-2.5 pt-1 pb-2.5 lg:grid-cols-[1.25fr_1.45fr_.95fr_.85fr_.95fr_.95fr_1.1fr]">
+    <footer aria-label="Trading controls" className="grid shrink-0 grid-cols-2 gap-2 border-t border-line bg-panel px-2 py-2 lg:grid-cols-[1.25fr_1.7fr_.95fr_.8fr_.95fr_.95fr_1.15fr]">
       {info}
       {[lead, 'close', 'cancel', 'stop', 'emergency'].map((k) => {
         const a = ACTIONS[k], why = blocked(k, s, conn === 'live', open), Icon = a.icon, urgent = k === 'emergency', go = k === 'start' || k === 'resume'
         return (
           <span key={k} data-tip={why ?? undefined} className={`${k === lead || urgent ? '' : all ? '' : 'max-lg:hidden'}`}>
-            <button disabled={!!why || !!actions.busy} onClick={() => actions.run(k)} className={`flex h-14 w-full items-center justify-center gap-2.5 px-2 text-[15px] leading-tight font-medium whitespace-nowrap enabled:hover:brightness-130 disabled:text-dim lg:h-[62px] ${urgent ? 'surface-alarm font-semibold uppercase' : k === 'close' || k === 'stop' ? 'surface-red' : 'surface'}`}>
-              <Icon size={urgent ? 30 : 23} aria-hidden className={`shrink-0 ${why ? '' : urgent ? 'fill-white/15 text-white' : go ? 'fill-up text-up' : k === 'close' || k === 'stop' ? 'text-down' : 'text-gold'} ${k === 'stop' ? 'fill-current' : ''}`} />{actions.busy === k ? 'Working…' : urgent ? <span className="lg:max-xl:whitespace-normal">{a.label}</span> : a.label}
+            <button disabled={!!why || !!actions.busy} onClick={() => actions.run(k)} className={`flex h-12 w-full items-center justify-center gap-2 px-2 text-[14px] leading-tight font-medium whitespace-nowrap enabled:hover:brightness-130 disabled:text-dim lg:h-11 ${urgent ? 'surface-alarm font-semibold' : k === 'close' || k === 'stop' ? 'surface-red' : go ? 'surface-hot' : 'surface-off'}`}>
+              <Icon size={urgent ? 19 : 17} aria-hidden className={`shrink-0 ${why ? '' : urgent ? 'fill-white/15 text-white' : go ? 'fill-up text-up' : k === 'close' || k === 'stop' ? 'text-down' : 'text-gold'} ${k === 'stop' ? 'fill-current' : ''}`} />{actions.busy === k ? 'Working…' : urgent ? <span className="lg:max-xl:whitespace-normal">{a.label}</span> : a.label}
             </button>
           </span>
         )

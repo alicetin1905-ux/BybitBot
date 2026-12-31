@@ -3,7 +3,7 @@ import { isRisky } from '../lib/store'
 
 export type Layout = 'globe' | 'factors'
 export const COLORS = {
-  up: '#22e04e', down: '#ff3c2e', info: '#ff9422', neutral: '#a39a90', gold: '#ffe0a0', ai: '#4b93ff', warn: '#ffd640', off: '#8a7a68', ink: '#faf5ee', bg: '#050403',
+  up: '#20b26c', down: '#ef454a', info: '#f7a600', neutral: '#7f8693', gold: '#ffb921', ai: '#6c9bff', warn: '#ff8a4c', off: '#7f8693', ink: '#f3f4f6', bg: '#0a0b0d',
 }
 export const R = 12 // globe radius
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))

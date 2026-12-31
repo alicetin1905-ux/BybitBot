@@ -169,3 +169,6 @@ export function matches(m: Market, f: Filter, q: string, x: Sets) {
 }
 export const isRisky = (m: Market) =>
   m.status === 'no data' || m.regime === 'Unstable environment' || m.regime === 'High volatility'
+
+/** The market in focus everywhere: the selected one, otherwise an open position, the best setup, or BTC. */
+export const useMarket = () => useStore((s) => s.selected ?? s.positions[0]?.symbol ?? s.status?.lists.top?.[0] ?? 'BTCUSDT')

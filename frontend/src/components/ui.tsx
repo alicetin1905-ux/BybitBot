@@ -28,9 +28,9 @@ export function Section({ title, icon: Icon, right, children, className = '', bo
 }) {
   return (
     <section aria-label={title} style={style} className={`surface flex min-h-0 flex-col ${className}`}>
-      <header className="flex min-h-10 shrink-0 items-center gap-2.5 px-3.5 pt-2 pb-1">
-        {Icon && <span className="grid size-7 shrink-0 place-items-center rounded-full border border-info/70 bg-info/15"><Icon aria-hidden size={16} className="text-gold" /></span>}
-        <h2 className="text-[16px] whitespace-nowrap">{title}</h2><div className="ml-auto flex min-w-0 items-center gap-2 overflow-hidden text-[12.5px] text-soft">{right}</div>
+      <header className="flex min-h-9 shrink-0 items-center gap-2 px-3 pt-1.5 pb-1">
+        {Icon && <Icon aria-hidden size={16} className="shrink-0 text-info" />}
+        <h2 className="text-[14px] whitespace-nowrap">{title}</h2><div className="ml-auto flex min-w-0 items-center gap-2 overflow-hidden text-[12.5px] text-soft">{right}</div>
       </header>
       <div className={`min-h-0 flex-1 overflow-auto ${body}`}>{children}</div>
     </section>
@@ -40,7 +40,7 @@ export function Section({ title, icon: Icon, right, children, className = '', bo
 export function Seg<T extends string | number>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: [T, string][]; label: string }) {
   return (
     <div role="group" aria-label={label} className="glass flex w-fit rounded text-[12px] whitespace-nowrap max-sm:flex-wrap">
-      {items.map(([k, t]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded-[3px] px-1.5 py-0.5 sm:px-2 ${value === k ? 'bg-raised text-gold shadow-[inset_0_0_0_1px_var(--color-info)]' : 'text-soft hover:text-ink'}`}>{t}</button>)}
+      {items.map(([k, t]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded-[3px] px-1.5 py-0.5 sm:px-2 ${value === k ? 'bg-raised text-gold' : 'text-soft hover:text-ink'}`}>{t}</button>)}
     </div>
   )
 }

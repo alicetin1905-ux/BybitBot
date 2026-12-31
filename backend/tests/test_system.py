@@ -547,3 +547,29 @@ async def test_correlation_exists_on_every_base_timeframe(world, tf):
     async with world(base_tf=tf) as w:
         a = [w.e.analysis[x] for x in w.e.universe.eligible]
         assert all(x["btc_corr"] is not None and x["cluster"] is not None for x in a)
+
+
+async def test_watching_a_book_never_feeds_decisions(world):
+    async with world() as w:
+        assert (await w.c.get("/market/ETHUSDT/book")).status_code == 401
+        await w.login()
+        assert (await w.c.get("/market/NOPEUSDT/book")).status_code == 404
+
+        async def book(sym):
+            r = (await w.c.get(f"/market/{sym}/book")).json()
+            return r if r["ts"] else None
+        b = await until(lambda: book("ETHUSDT"), what="a book")
+        bids, asks = [p for p, _ in b["bids"]], [p for p, _ in b["asks"]]
+        assert bids == sorted(bids, reverse=True) and asks == sorted(asks) and bids[0] < asks[0]
+        assert "ETHUSDT" in w.e.feed and "ETHUSDT" not in w.e.books  # shown, but invisible to scoring, AI and execution
+        assert not any("allLiquidation" in t for t in w.e.public.focus.topics)
+        await w.e.focus({"ETHUSDT"})  # now under decision: the same live book is used at once
+        assert w.e.books["ETHUSDT"] is w.e.feed["ETHUSDT"] and w.e.books["ETHUSDT"].valid
+        await w.e.focus(set())
+        assert not w.e.books and "ETHUSDT" in w.e.feed
+        for s in ("BTCUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT"):
+            await w.c.get(f"/market/{s}/book")
+        assert set(w.e.watched) == {"SOLUSDT", "XRPUSDT", "ADAUSDT"}
+        w.e.watched = dict.fromkeys(w.e.watched, 0.0)
+        await w.e.focus(set())
+        assert not w.e.feed and not w.e.public.focus.topics  # nobody looks any more

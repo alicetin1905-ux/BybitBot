@@ -2,20 +2,20 @@ import { AreaSeries, CandlestickSeries, createChart, createSeriesMarkers, Histog
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../lib/api'
 import { base, price as fmt, spct, TF, tone } from '../lib/format'
-import { useStore } from '../lib/store'
+import { useMarket, useStore } from '../lib/store'
 import type { Trade } from '../lib/types'
 import { Coin } from '../art/Art'
 
-const UP = '#22e04e', DOWN = '#ff4a3d'
+const UP = '#20b26c', DOWN = '#ef454a'
 const THEME = {
-  layout: { background: { color: 'transparent' }, textColor: '#c8bbab', fontSize: 12, fontFamily: "'Roboto Condensed Variable', sans-serif", attributionLogo: true, panes: { separatorColor: '#3a2611', separatorHoverColor: '#87500f' } },
-  grid: { vertLines: { color: '#1d140b' }, horzLines: { color: '#1d140b' } },
-  rightPriceScale: { borderColor: '#3a2611' }, timeScale: { borderColor: '#3a2611', timeVisible: true }, crosshair: { mode: 0 },
+  layout: { background: { color: 'transparent' }, textColor: '#b3b8c2', fontSize: 12, fontFamily: "'IBM Plex Sans Variable', sans-serif", attributionLogo: true, panes: { separatorColor: '#26282f', separatorHoverColor: '#474b55' } },
+  grid: { vertLines: { color: '#1c1e23' }, horzLines: { color: '#1c1e23' } },
+  rightPriceScale: { borderColor: '#26282f' }, timeScale: { borderColor: '#26282f', timeVisible: true }, crosshair: { mode: 0 },
 } as const
 type Ind = 'ema20' | 'ema50' | 'vwap' | 'atr' | 'rsi' | 'macd' | 'macd_signal' | 'macd_hist'
 interface Candles { candles: number[][]; indicators: Record<Ind, (number | null)[]>; source: string }
 /** Overlay colours passed the palette check for colour blindness against the dark surface. */
-const LINES: Partial<Record<Ind, [string, string]>> = { ema20: ['#c08a28', 'EMA 20'], ema50: ['#3b82f6', 'EMA 50'], vwap: ['#db4c86', 'VWAP'], rsi: ['#3b82f6', 'RSI 14'], atr: ['#3b82f6', 'ATR 14'], macd: ['#3b82f6', 'MACD'], macd_signal: ['#c08a28', 'Signal'] }
+const LINES: Partial<Record<Ind, [string, string]>> = { ema20: ['#c98a10', 'EMA 20'], ema50: ['#3b82f6', 'EMA 50'], vwap: ['#db4c86', 'VWAP'], rsi: ['#3b82f6', 'RSI 14'], atr: ['#3b82f6', 'ATR 14'], macd: ['#3b82f6', 'MACD'], macd_signal: ['#c98a10', 'Signal'] }
 const STUDIES = { ema: ['ema20', 'ema50'], vwap: ['vwap'], rsi: ['rsi'], macd: ['macd_hist', 'macd', 'macd_signal'], atr: ['atr'] } as const satisfies Record<string, readonly Ind[]>
 type Study = keyof typeof STUDIES | 'volume'
 const NAMES: [Study, string][] = [['volume', 'Volume'], ['ema', 'EMA'], ['vwap', 'VWAP'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR']]
@@ -66,7 +66,7 @@ export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol
       if (!on.includes(st)) continue
       const p = st === 'ema' || st === 'vwap' ? 0 : ++pane
       for (const id of ids) x.s.set(id, id === 'macd_hist' ? x.c.addSeries(HistogramSeries, quiet, p) : x.c.addSeries(LineSeries, { ...quiet, color: LINES[id]![0], lineWidth: 1, crosshairMarkerVisible: false, lastValueVisible: p > 0 }, p))
-      if (st === 'rsi') for (const v of [30, 70]) x.s.get('rsi')!.createPriceLine({ price: v, color: '#87500f', lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' })
+      if (st === 'rsi') for (const v of [30, 70]) x.s.get('rsi')!.createPriceLine({ price: v, color: '#474b55', lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' })
     }
     x.c.panes().forEach((p, i) => p.setStretchFactor(i ? 1 : 3.2))
     precision(x, last.current)
@@ -87,10 +87,10 @@ export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol
         const start = d.candles[0]?.[0] ?? 0, step = STEP[tf]
         const at = (iso: string) => ((start + Math.floor((Date.parse(iso) - start) / step) * step) / 1000) as Time
         const mk: SeriesMarker<Time>[] = trades.filter((q) => Date.parse(q.opened_at) > start).flatMap((q) => [
-          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#faf5ee', text: `${q.side.toLowerCase()} entry` },
+          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#f3f4f6', text: `${q.side.toLowerCase()} entry` },
           { time: at(q.closed_at), position: 'inBar', shape: 'circle', color: q.net_pnl >= 0 ? UP : DOWN, text: `exit ${q.r_multiple >= 0 ? '+' : ''}${q.r_multiple.toFixed(1)}R` }])
         const p = useStore.getState().positions.find((y) => y.symbol === symbol)
-        if (!trade && p?.opened_at && Date.parse(p.opened_at) > start) mk.push({ time: at(p.opened_at), position: p.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: p.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#ffb64d', text: '' })
+        if (!trade && p?.opened_at && Date.parse(p.opened_at) > start) mk.push({ time: at(p.opened_at), position: p.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: p.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#ffb921', text: '' })
         x.m.setMarkers(mk.sort((a, b) => (a.time as number) - (b.time as number)))
         if (first) { x.c.timeScale().setVisibleLogicalRange({ from: d.candles.length - (trade ? 200 : 110), to: d.candles.length + 4 }); first = false }
         setError(d.source === 'cache' ? 'The exchange did not answer. These are stored candles.' : ''); setReady(true)
@@ -112,7 +112,7 @@ export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol
     x.lines.forEach((l) => x.k.removePriceLine(l)); x.lines = []
     if (!levels) return
     const add = (p: number | null | undefined, color: string, title: string) => { if (p) x.lines.push(x.k.createPriceLine({ price: p, color, title, lineWidth: 1, lineStyle: levels.solid ? 0 : 2, axisLabelVisible: true })) }
-    add(levels.entry, '#faf5ee', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#ffb64d', 'Exit')
+    add(levels.entry, '#f3f4f6', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#ffb921', 'Exit')
     levels.targets?.forEach((t, i) => { if (i >= levels.done) add(t, UP, `TP${i + 1}`) })
   }, [key, symbol])
 
@@ -149,12 +149,8 @@ function precision(x: { k: ISeriesApi<'Candlestick'>; s: Map<string, ISeriesApi<
   for (const [k, s] of x.s) if (!['volume', 'rsi'].includes(k)) s.applyOptions({ priceFormat: f })
 }
 
-/** Main chart: selected market, otherwise an open position, the best setup, or BTC. */
-export function useChartSymbol() {
-  return useStore((s) => s.selected ?? s.positions[0]?.symbol ?? s.status?.lists.top?.[0] ?? 'BTCUSDT')
-}
 export function ChartPanel({ style }: { style?: React.CSSProperties }) {
-  const symbol = useChartSymbol(), markets = useStore((s) => s.markets)
+  const symbol = useMarket(), markets = useStore((s) => s.markets)
   useStore((s) => s.version)
   const m = markets.get(symbol)
   const head = <div className="flex items-center gap-2.5"><Coin name={base(symbol)} size={34} /><div className="leading-5"><h2 className="text-[16px]">{base(symbol)}/USDT</h2><div className={`num text-[15px] ${tone(m?.change)}`}>{fmt(m?.price)} <span className="text-[13px]">{(m?.change ?? 0) > 0 ? '▲' : (m?.change ?? 0) < 0 ? '▼' : ''} {spct(m?.change)}</span></div></div></div>
@@ -167,10 +163,10 @@ export function EquityChart({ data, height = 220, from, bare }: { data: [number,
   useEffect(() => {
     const c = createChart(box.current!, { ...THEME, autoSize: true })
     if (bare) c.applyOptions({ layout: { attributionLogo: false }, timeScale: { visible: false } })
-    const s = c.addSeries(AreaSeries, { lineColor: '#ff9d24', topColor: 'rgba(255,157,36,.55)', bottomColor: 'rgba(255,157,36,.03)', lineWidth: 2, priceLineVisible: false })
+    const s = c.addSeries(AreaSeries, { lineColor: '#f7a600', topColor: 'rgba(247,166,0,.55)', bottomColor: 'rgba(247,166,0,.03)', lineWidth: 2, priceLineVisible: false })
     const pts = new Map(data.map(([t, v]) => [Math.floor(t / 1000), v]))
     s.setData([...pts].map(([t, value]) => ({ time: t as Time, value })))
-    s.createPriceLine({ price: from, color: '#9a8b79', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
+    s.createPriceLine({ price: from, color: '#8a909c', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
     c.timeScale().fitContent()
     return () => c.remove()
   }, [data, from])

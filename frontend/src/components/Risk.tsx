@@ -18,7 +18,7 @@ export function limitRows(r: RiskData, held: number): [string, string, string][]
   const l = r.limits, x = r.exposure!, p = (v: number) => pct(v, 1)
   return [['Loss today', p(x.daily_loss), p(l.max_daily_loss)], ['Drawdown', p(x.drawdown), p(l.max_drawdown)], ['Margin used', p(x.margin_pct), p(l.max_margin_utilisation)], ['Risk capacity', p(Math.max(0, l.max_portfolio_risk - x.open_risk_pct)), `${p(l.max_portfolio_risk)} of equity at risk in total`], ['Positions', `${held} of ${l.max_positions}`, String(l.max_positions)]]
 }
-const ARC = [['var(--color-up)', 0, 0.45], ['#b7d32a', 0.45, 0.6], ['var(--color-info)', 0.6, 0.8], ['var(--color-down)', 0.8, 1]] as const
+const ARC = [['var(--color-up)', 0, 0.45], ['#9bb53a', 0.45, 0.6], ['var(--color-info)', 0.6, 0.8], ['var(--color-down)', 0.8, 1]] as const
 /** Share of the most used limit on a green to red scale. The needle and the number carry the value. */
 export function Gauge({ r, half }: { r: RiskState; half?: boolean }) {
   const at = (k: number, d: number) => { const a = Math.PI * (1 - k); return `${70 + Math.cos(a) * d} ${70 - Math.sin(a) * d}` }, u = Math.min(1, r.usage)

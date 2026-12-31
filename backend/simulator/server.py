@@ -247,8 +247,13 @@ def ticker_json(sim: Sim, m: Market, now: int) -> dict:
 def book_json(sim: Sim, m: Market) -> dict:
     _, bid, ask = sim.quote(m.symbol)
     size = m.rows[-1, 6] / 50 / bid
-    return {"s": m.symbol, "u": 1, "b": [[f"{bid - k * m.tick:.10g}", f"{size:.6g}"] for k in range(50)],
-            "a": [[f"{ask + k * m.tick:.10g}", f"{size:.6g}"] for k in range(50)]}
+
+    def level(p: float, k: int) -> list[str]:
+        """Synthetic size: grows away from the price, differs per price and now and then forms a wall."""
+        r = (int(round(p / m.tick)) * 2654435761 % 2**32) / 2**32
+        return [f"{p:.10g}", f"{size * (0.5 + r + k / 50) * (5 if r > 0.96 else 1):.6g}"]
+    return {"s": m.symbol, "u": 1, "b": [level(bid - k * m.tick, k) for k in range(50)],
+            "a": [level(ask + k * m.tick, k) for k in range(50)]}
 
 
 def create(sim: Sim) -> FastAPI:

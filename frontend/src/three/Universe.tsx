@@ -8,7 +8,7 @@ import { Label } from './labels'
 import { brightness, calm, COLORS, hasGroups, nodeColor, positions, R, radius, type Layout } from './layout'
 
 const MAX = 1000
-const white = new THREE.Color('#fff0da')
+const white = new THREE.Color('#ffffff')
 
 /** Where every node currently is; other scene parts attach to these vectors. */
 export const nodeAt = new Map<string, THREE.Vector3>()
@@ -119,7 +119,7 @@ function Follow({ symbol, front, children }: { symbol: string; front: boolean; c
 
 export function Tag({ c, t, sub, solid }: { c: string; t: string; sub?: string; solid?: boolean }) {
   return (
-    <div className="num rounded px-1.5 py-0.5 text-[11px] leading-tight whitespace-nowrap" style={{ background: solid ? '#0c0907f2' : '#0c0907b8', borderLeft: `2px solid ${c}` }}>
+    <div className="num rounded px-1.5 py-0.5 text-[11px] leading-tight whitespace-nowrap" style={{ background: solid ? '#15161af2' : '#15161ab8', borderLeft: `2px solid ${c}` }}>
       <div className="font-medium text-ink">{t}</div>
       {sub && <div className="text-[10px] text-soft">{sub}</div>}
     </div>

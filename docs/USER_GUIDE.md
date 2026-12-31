@@ -24,23 +24,31 @@ can change nothing.
 
 ## Dashboard
 - **Top row**: balance, daily PnL, win rate, profit factor, largest drawdown and exposure. All twelve figures are under Portfolio.
-- **Market universe**: the globe and how many markets trend up, trend down, are being analyzed, are neutral or carry elevated
-  risk. Press a line to highlight those markets. These are trends, **not** trade setups; setups are counted above them.
-- **Coin**: the colour of the light and the words below it are the state the engine reports. Around it are six markets: open
-  positions first, then the best setups, then the largest markets. Click one to select it.
-- **AI intelligence**: a tick for each analyst that answered and an arrow for its view, the final decision, and the confidence
-  the model states, which is not calibrated.
+- **Second row of the header**: price, change, turnover, funding, open interest and spread of the market in focus. That is the
+  market you selected, otherwise an open position, the best setup, or BTC. Chart and order book show the same one.
+- **Order book**: the middle of the page, live data from Bybit. Green are bids, red are asks, the gold line is the price.
+  Every step is a distance from the price, its height the USDT waiting there (square-root scale). The front row is now, the
+  ridges behind it are earlier books, about one a second, since you opened this market. Without new data it stands still.
+  The list on the right shows the best levels as numbers. Visible orders can be withdrawn at any moment.
+- **Towers behind it**: every eligible market. Height is 24h turnover, colour as in the table below. A white top is a market
+  just analyzed. A beam marks the selected market, open positions and the best setups. Click a tower to open that market.
+  Drag to look around, double-click to go back. The frame lights up while the engine works.
+- **Market universe**: the same markets as a list, largest first. Press a trend or risk line to show only those, here and in 3D.
+  These are trends, **not** trade setups; setups are counted below them.
+- **AI intelligence**: a tick for each analyst that answered, a bar to the right for long and to the left for short with its
+  confidence, the final decision, and the confidence the model states, which is not calibrated.
 - **Risk monitor, performance, chart, open positions**. The arrows icon opens the full view. The buttons left of the chart
   switch volume, EMA, VWAP, RSI, MACD and ATR.
 
-The city, the hooded figure, the brain and all slow movement are decoration.
+The slow sway of the view is decoration. The start animation ticks a step only when that part has really loaded, takes at most
+about four seconds, and stops at a click or a key. It does not play when your system asks for less motion.
 
 ## 3D universe
 | On the globe | Meaning |
 |---|---|
-| Gold | One of the three best setups |
+| Yellow | One of the three best setups |
 | Green, red, grey | Up trend or long, down trend or short, neutral |
-| Yellow | Elevated risk: unstable, very volatile, or data missing |
+| Orange | Elevated risk: unstable, very volatile, or data missing |
 | Blue | Being analyzed by the AI now |
 | Size | 24h turnover |
 | Height above the surface | Setup score |

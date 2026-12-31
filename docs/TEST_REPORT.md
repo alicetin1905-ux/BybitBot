@@ -1,4 +1,4 @@
-# Test report (2026-12-30)
+# Test report (2026-12-31)
 
 ## Not tested, and why
 | Item | Reason |
@@ -12,10 +12,10 @@
 ## Automated tests
 | Suite | Result | Command |
 |---|---|---|
-| Backend | 196 passed | `cd backend && .venv/bin/pytest -q -n 4` |
+| Backend | 197 passed | `cd backend && .venv/bin/pytest -q -n 4` |
 | Frontend unit | 25 passed | `cd frontend && npm test` |
-| Browser, panels against backend figures, all sizes | 67 of 67 | `node e2e/panels.cjs <url> <password>` |
-| Browser, faults | 24 of 24 | `node e2e/faults.cjs <url> <password> <viewer password>` |
+| Browser, panels against backend figures, all sizes | 68 of 68 | `node e2e/panels.cjs <url> <password>` |
+| Browser, faults | 28 of 28 | `node e2e/faults.cjs <url> <password> <viewer password>` |
 | Browser, trading commands and backend restart | 21 of 21 | `node e2e/commands.cjs <url> <password> <pid or 0> <simulator url>` |
 
 25 backend tests run the real engine and API against a V5 simulator over real HTTP and WebSocket: full trade lifecycle,
@@ -39,8 +39,9 @@ One backend test, `test_full_pipeline_order_fill_target_close_journal`, failed o
 position had already closed when the test looked for the break-even stop. It then passed three times alone and in a full rerun.
 The likely cause is timing under load; this is not proven.
 
-The redesigned dashboard was checked against the content security policy in the browser, without violations. The nginx container
-itself was not rebuilt after the redesign.
+The nginx container was not rebuilt after the two redesigns, and the second one was not checked against its content security policy.
+The light effects of the 3D scene switch off without a graphics card. They were run once by hiding that fact from the page: no errors.
+The real Bybit order book has not been seen in the dashboard here; the simulator's book is synthetic.
 
 Claude Code with a subscription: the bot's side is tested against a stand-in program (answers, bad output, limits, sign-in, timeouts,
 no tools, no secrets passed on). The real program 2.1.358 was also run against a local imitation of the API. With a real Pro
@@ -51,18 +52,18 @@ subscription on a Mac the `preflight` question was answered; a full analysis of 
 ## Dashboard performance
 `node e2e/bench.cjs <url> <password>`, 305 markets, 1600x950, **software rendering without a graphics card**, one run.
 
-| 3D quality | First figures | Page FPS | Main thread busy | Heap |
+| 3D quality | First figures | Page FPS | Main thread blocked | Heap |
 |---|---|---|---|---|
-| Off | 685 ms | 60 | 0% | 15 MB |
-| Low | 755 ms | 27 | 42% | 25 MB |
-| Medium | 745 ms | 19 | 35% | 25 MB |
-| High | 721 ms | 23 | 31% | 25 MB |
-| Ultra | 728 ms | 19 | 45% | 26 MB |
+| Off | 285 ms | 60 | 0% | 21 MB |
+| Low | 307 ms | 47 | 0% | 22 MB |
+| Medium | 284 ms | 46 | 0% | 25 MB |
+| High | 378 ms | 46 | 0% | 23 MB |
+| Ultra | 285 ms | 46 | 0% | 25 MB |
 
-The differences between Medium, High and Ultra are within the noise of one run. The dashboard has two 3D scenes. They draw at
-a limited rate and rest after each frame, so a slow machine stays usable. Without a graphics card automatic quality uses Low,
-and reflections and edge smoothing are left out at every level. Otherwise it starts at Medium and moves between Low and High.
-**Not measured on a real graphics card.** First load transfers about 1.3 MB.
+Page FPS is how smoothly the page responds, not how often the 3D scene is drawn. The scenes draw at a limited rate and rest after
+each frame, so a slow machine stays usable. Without a graphics card automatic quality uses Low and the light effects are off at
+every level, which is why the levels differ little here. Otherwise it starts at Medium and moves between Low and High.
+**Not measured on a real graphics card.** First load transfers about 1.2 MB.
 
 ## Does the strategy make money? No evidence that it does
 All after fees, 3 bps slippage and assumed funding of 0.01% per 8 hours. 1H candles.

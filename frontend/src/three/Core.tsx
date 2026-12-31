@@ -29,7 +29,7 @@ function Shell({ dots }: { dots: number }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g
   }, [])
   useEffect(() => () => grid.dispose(), [grid])
-  const want = useMemo(() => new THREE.Color(btc == null || btc === 0 ? COLORS.info : COLORS.info).lerp(new THREE.Color((btc ?? 0) > 0 ? COLORS.up : (btc ?? 0) < 0 ? COLORS.down : COLORS.info), 0.25), [btc])
+  const want = useMemo(() => new THREE.Color(running ? COLORS.info : '#5f6f92').lerp(new THREE.Color((btc ?? 0) > 0 ? COLORS.up : (btc ?? 0) < 0 ? COLORS.down : '#5f6f92'), 0.2), [btc, running])
   useFrame((_, dt) => {
     uni.t.value += dt; uni.k.value = dpr
     uni.scan.value = THREE.MathUtils.damp(uni.scan.value, running ? 1 : 0, 5, dt)
@@ -50,7 +50,7 @@ function Shell({ dots }: { dots: number }) {
             float front = smoothstep(-.3, .6, n.z); float y = ${R.toFixed(1)} * (1. - 2. * fract(t * .42)); vA = mix(.07, .3, front) + exp(-pow((position.y - y) * 1.1, 2.)) * scan; gl_PointSize = 62. * k / -mv.z; gl_Position = projectionMatrix * mv; }`}
           fragmentShader="varying float vA; uniform vec3 tint; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(tint, vA * (1. - d * 1.4)); }" />
       </points>
-      <lineSegments geometry={grid} raycast={() => null}><lineBasicMaterial color={COLORS.info} transparent opacity={0.26} depthWrite={false} blending={THREE.AdditiveBlending} /></lineSegments>
+      <lineSegments geometry={grid} raycast={() => null}><lineBasicMaterial color="#7c8cb0" transparent opacity={0.22} depthWrite={false} blending={THREE.AdditiveBlending} /></lineSegments>
     </group>
   )
 }
@@ -61,12 +61,12 @@ function Platform() {
   useEffect(() => () => rings.forEach((r) => r.dispose()), [rings])
   return (
     <group position={[0, FLOOR, 0]}>
-      <mesh position={[0, -0.6, 0]} raycast={() => null}><cylinderGeometry args={[9.2, 10.4, 1.1, 72]} /><meshStandardMaterial color="#1f1712" metalness={0.85} roughness={0.38} /></mesh>
-      <mesh position={[0, 0.15, 0]} raycast={() => null}><cylinderGeometry args={[6.6, 7.2, 0.5, 72]} /><meshStandardMaterial color="#2b1f17" metalness={0.9} roughness={0.3} /></mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}><torusGeometry args={[9.25, 0.09, 8, 120]} /><meshStandardMaterial color={COLORS.gold} metalness={0.9} roughness={0.25} emissive={COLORS.gold} emissiveIntensity={0.25} /></mesh>
-      {rings.map((g, i) => <mesh key={i} geometry={g} rotation={[-Math.PI / 2, 0, 0]} position={[0, i ? 0.02 : 0.44, 0]} raycast={() => null}><meshBasicMaterial color={i === 1 ? COLORS.gold : COLORS.info} transparent opacity={0.7} /></mesh>)}
+      <mesh position={[0, -0.6, 0]} raycast={() => null}><cylinderGeometry args={[9.2, 10.4, 1.1, 72]} /><meshStandardMaterial color="#17181c" metalness={0.85} roughness={0.38} /></mesh>
+      <mesh position={[0, 0.15, 0]} raycast={() => null}><cylinderGeometry args={[6.6, 7.2, 0.5, 72]} /><meshStandardMaterial color="#202228" metalness={0.9} roughness={0.3} /></mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}><torusGeometry args={[9.25, 0.09, 8, 120]} /><meshStandardMaterial color="#5a6070" metalness={0.9} roughness={0.3} /></mesh>
+      {rings.map((g, i) => <mesh key={i} geometry={g} rotation={[-Math.PI / 2, 0, 0]} position={[0, i ? 0.02 : 0.44, 0]} raycast={() => null}><meshBasicMaterial color={i === 1 ? COLORS.gold : '#5f6f92'} transparent opacity={0.6} /></mesh>)}
       <mesh position={[0, 3.4, 0]} raycast={() => null}><cylinderGeometry args={[8, 5.4, 6, 48, 1, true]} />
-        <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} vertexShader="varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }" fragmentShader="varying vec2 vU; void main(){ gl_FragColor = vec4(1.,.56,.14, .3 * pow(1. - vU.y, 2.)); }" /></mesh>
+        <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} vertexShader="varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }" fragmentShader="varying vec2 vU; void main(){ gl_FragColor = vec4(.5,.58,.75, .3 * pow(1. - vU.y, 2.)); }" /></mesh>
     </group>
   )
 }
@@ -89,10 +89,10 @@ function Orbits() {
   return (
     <>
       <group rotation={TILT[0]}><group ref={(g) => { refs.current[0] = g }}>
-        <mesh raycast={() => null}><torusGeometry args={[R * 1.24, 0.05, 6, 180]} /><meshStandardMaterial color={COLORS.gold} metalness={0.9} roughness={0.25} emissive={COLORS.gold} emissiveIntensity={0.3} /></mesh>
+        <mesh raycast={() => null}><torusGeometry args={[R * 1.24, 0.05, 6, 180]} /><meshStandardMaterial color="#6b7284" metalness={0.9} roughness={0.3} /></mesh>
         {AGENTS.map(([k, name], i) => {
           const st = agents?.[k], t = (i / AGENTS.length) * Math.PI * 2
-          const c = st === 'running' ? COLORS.ai : st === 'done' ? COLORS.up : st === 'failed' ? COLORS.down : enabled ? '#b9803e' : '#4c3a28'
+          const c = st === 'running' ? COLORS.ai : st === 'done' ? COLORS.up : st === 'failed' ? COLORS.down : enabled ? '#9a8450' : '#3a3d46'
           return (
             <group key={k} position={[Math.cos(t) * R * 1.24, Math.sin(t) * R * 1.24, 0]}>
               <mesh raycast={() => null} scale={st === 'running' ? 1.5 : 1}><octahedronGeometry args={[0.34]} /><meshStandardMaterial color={c} emissive={c} emissiveIntensity={st ? 1.2 : 0.35} metalness={0.4} roughness={0.3} /></mesh>
@@ -100,8 +100,8 @@ function Orbits() {
             </group>)
         })}
       </group></group>
-      <group rotation={TILT[1]}><group ref={(g) => { refs.current[1] = g }}><lineSegments geometry={ticks} raycast={() => null}><lineBasicMaterial color={COLORS.info} transparent opacity={0.35} /></lineSegments></group></group>
-      <group rotation={TILT[2]}><group ref={(g) => { refs.current[2] = g }}><mesh raycast={() => null}><torusGeometry args={[R * 1.33, 0.025, 4, 180, Math.PI * 1.55]} /><meshBasicMaterial color={COLORS.info} transparent opacity={0.45} /></mesh></group></group>
+      <group rotation={TILT[1]}><group ref={(g) => { refs.current[1] = g }}><lineSegments geometry={ticks} raycast={() => null}><lineBasicMaterial color="#7c8cb0" transparent opacity={0.35} /></lineSegments></group></group>
+      <group rotation={TILT[2]}><group ref={(g) => { refs.current[2] = g }}><mesh raycast={() => null}><torusGeometry args={[R * 1.33, 0.025, 4, 180, Math.PI * 1.55]} /><meshBasicMaterial color="#7c8cb0" transparent opacity={0.4} /></mesh></group></group>
     </>
   )
 }

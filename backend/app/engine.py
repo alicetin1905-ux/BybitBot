@@ -106,7 +106,10 @@ class Engine:
         self.tfs = (s.base_tf, *HTF[s.base_tf])
         self.need = history_needed(s.base_tf)
         self.store = CandleStore(self.tfs, s.history_bars)
-        self.books: dict[str, Book] = {}
+        self.books: dict[str, Book] = {}  # only markets under decision or held; decisions read nothing else
+        self.feed: dict[str, Book] = {}  # every subscribed book, also those only shown in the dashboard
+        self.focused: set[str] = set()
+        self.watched: dict[str, float] = {}  # market shown in a dashboard -> last request
         self.liqs: deque[dict] = deque(maxlen=200)
         self.oi_hist: dict[str, deque] = {}
         self.corr = Correlation()
@@ -472,7 +475,12 @@ class Engine:
                     self.bar_event.set()
         elif kind == "orderbook":
             sym = rest.split(".")[1]
-            if not self.books.setdefault(sym, Book(sym)).apply(msg["type"], d) and self.public:
+            if sym not in self.focused and sym not in self.watched:
+                return  # still under way after unsubscribing
+            b = self.feed.setdefault(sym, Book(sym))
+            if sym in self.focused:
+                self.books[sym] = b
+            if not b.apply(msg["type"], d) and self.public:
                 self._spawn(self.public.focus.resubscribe(msg["topic"]))
         elif kind == "allLiquidation":
             for x in d:
@@ -481,9 +489,26 @@ class Engine:
 
     async def focus(self, syms: set[str]) -> None:
         """Order book and liquidation streams, only for symbols under decision or held."""
-        for x in set(self.books) - syms:
-            del self.books[x]
-        await self.public.set_focus({t for x in syms for t in (f"orderbook.50.{x}", f"allLiquidation.{x}")})
+        self.focused = set(syms)
+        await self._refocus()
+
+    async def _refocus(self) -> None:
+        self.watched = {x: t for x, t in self.watched.items() if time.time() - t < 60}
+        want = self.focused | set(self.watched)
+        self.feed = {x: b for x, b in self.feed.items() if x in want}
+        self.books = {x: b for x, b in self.feed.items() if x in self.focused}
+        if self.public:
+            await self.public.set_focus({f"orderbook.50.{x}" for x in want} | {f"allLiquidation.{x}" for x in self.focused})
+
+    async def view_book(self, sym: str) -> Book | None:
+        """Order book of a market that somebody looks at. It never reaches a score, the AI or an order."""
+        new = sym not in self.watched
+        self.watched[sym] = time.time()
+        if new:
+            for x in sorted(self.watched, key=self.watched.get)[:-3]:  # a few dashboards at most
+                del self.watched[x]
+            await self._refocus()
+        return self.feed.get(sym)
 
     # ---- scanning --------------------------------------------------------------------------------------
     async def _scan_loop(self) -> None:

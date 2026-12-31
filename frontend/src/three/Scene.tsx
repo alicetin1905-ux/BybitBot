@@ -4,27 +4,24 @@ import { X } from 'lucide-react'
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { KV, Seg, SideTag } from '../components/ui'
+import { hasWebgl } from '../lib/webgl'
 import { base, big, num, price, spct, tone } from '../lib/format'
 import { useStore, type Filter, type Quality } from '../lib/store'
 import { Core, Execution, Links } from './Core'
 import { calm, COLORS, hasGroups, LEVEL, phaseColor, QUALITY, regimeTint, software, type Layout, type Level } from './layout'
+import { Effects } from './Effects'
 import { LabelLayer, Projector } from './labels'
 import { Portfolio } from './Portfolio'
 import { nodeAt, Universe } from './Universe'
 
 type View = Layout | 'portfolio'
 
-class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
+export class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
   state = { bad: false }
   static getDerivedStateFromError() { return { bad: true } }
   render() { return this.state.bad ? this.props.fallback : this.props.children }
 }
-const hasWebgl = () => { try { return !!document.createElement('canvas').getContext('webgl2') } catch { return false } }
 
 /** `compact` is the panel on the dashboard: only the globe. The full view adds layouts, legend and filters. */
 export default function Scene({ compact }: { compact?: boolean }) {
@@ -55,7 +52,7 @@ function View({ onLost, compact }: { onLost: () => void; compact?: boolean }) {
       >
         {quality === 'auto' && !software() && <PerformanceMonitor bounds={() => [28, 55]} flipflops={3} onIncline={() => setAuto((a) => Math.min(2, a + 1) as Level)} onDecline={() => setAuto((a) => Math.max(0, a - 1) as Level)} onFallback={() => setAuto(() => 0)} />}
         {(compact || q.fps > 0) && <Ticker fps={compact ? Math.min(30, q.fps || 30) : q.fps} />}
-        <Surroundings particles={compact ? 0 : q.particles} rich={level > 0} bloom={q.bloom} bare={compact} />
+        <Surroundings particles={compact ? 0 : q.particles} rich={level > 0} bare={compact} />
         {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} detail={q.detail} names={compact ? 0 : q.names} /><Links /><Execution /></>}
         {view === 'factors' && <Axes />}
         <CameraControls ref={cam} makeDefault minDistance={16} maxDistance={110} />
@@ -63,7 +60,7 @@ function View({ onLost, compact }: { onLost: () => void; compact?: boolean }) {
         <Drift cam={cam} on={view === 'globe'} />
         <Focus cam={cam} view={view} />
         <Projector />
-        {q.bloom && !compact && <Bloom />}
+        {q.bloom && !compact && <Effects strong={level > 2} />}
         {!compact && <Fps out={fps} />}
       </Canvas>
       <LabelLayer />
@@ -97,7 +94,7 @@ export function PhaseLine() {
   const st = useStore((s) => s.status)
   if (!st) return null
   const p = st.progress, now = Object.keys(st.ai.active)[0]
-  return <div className="pointer-events-none text-center"><div className="flex items-center justify-center gap-2 text-[15px] font-semibold tracking-wide"><span className="size-2.5 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{st.phase}</span>{st.phase_symbol && <span className="text-gold">{base(st.phase_symbol)}</span>}</div>
+  return <div className="pointer-events-none"><div className="flex items-center gap-2 text-[14px] font-semibold tracking-wide"><span className="size-2.5 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{st.phase}</span>{st.phase_symbol && <span className="text-gold">{base(st.phase_symbol)}</span>}</div>
     <div className="num text-[12.5px] text-soft">{p.running ? `${p.analysed} of ${p.total} markets analyzed` : now ? `AI is judging ${base(now)}` : st.btc.regime ? `BTC: ${st.btc.regime.toLowerCase()}` : 'Waiting for the first scan'}</div></div>
 }
 
@@ -172,7 +169,7 @@ function Focus({ cam, view }: { cam: React.RefObject<CameraControls | null>; vie
   return null
 }
 
-function Surroundings({ particles, rich, bloom, bare }: { particles: number; rich: boolean; bloom: boolean; bare?: boolean }) {
+function Surroundings({ particles, rich, bare }: { particles: number; rich: boolean; bare?: boolean }) {
   const btc = useStore((s) => s.status?.btc), { gl, scene } = useThree(), still = useMemo(calm, [])
   const tint = regimeTint(btc ?? {}), light = useRef<THREE.HemisphereLight>(null), c = useMemo(() => new THREE.Color(tint), [tint])
   const uni = useMemo(() => ({ t: { value: 0 } }), [])
@@ -180,7 +177,7 @@ function Surroundings({ particles, rich, bloom, bare }: { particles: number; ric
     if (bare) return
     const c = document.createElement('canvas'); c.width = c.height = 512
     const g = c.getContext('2d')!, f = g.createRadialGradient(256, 225, 0, 256, 225, 360)
-    f.addColorStop(0, '#2a1808'); f.addColorStop(0.55, '#120a05'); f.addColorStop(1, '#0a0705'); g.fillStyle = f; g.fillRect(0, 0, 512, 512)
+    f.addColorStop(0, '#1d1f26'); f.addColorStop(0.55, '#101115'); f.addColorStop(1, '#0a0b0d'); g.fillStyle = f; g.fillRect(0, 0, 512, 512)
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t
     return () => { scene.background = null; t.dispose() }
   }, [])
@@ -191,7 +188,6 @@ function Surroundings({ particles, rich, bloom, bare }: { particles: number; ric
     scene.environment = e; scene.environmentIntensity = 0.35
     return () => { scene.environment = null; e.dispose(); g.dispose(); room.dispose() }
   }, [rich])
-  useEffect(() => { scene.backgroundIntensity = bloom ? 2.4 : 1 }, [bloom]) // the bloom pass tone-maps the background too
   const geo = useMemo(() => {
     const a = new Float32Array(particles * 3), v = new THREE.Vector3()
     for (let i = 0; i < particles; i++) { v.randomDirection().multiplyScalar(17 + Math.random() * 45); a.set([v.x, v.y, v.z], i * 3) }
@@ -201,30 +197,16 @@ function Surroundings({ particles, rich, bloom, bare }: { particles: number; ric
   return (
     <>
       <ambientLight intensity={0.5} />
-      <hemisphereLight ref={light} args={['#c8ab8c', '#140c06', 0.8]} />
+      <hemisphereLight ref={light} args={['#c3c9d6', '#0c0d10', 0.8]} />
       <directionalLight position={[20, 30, 18]} intensity={1.7} />
       <directionalLight position={[-22, -6, -16]} intensity={0.9} color={COLORS.gold} />
       {particles > 0 && <points geometry={geo} raycast={() => null} frustumCulled={false}>
         <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uni}
           vertexShader="uniform float t; varying float vA; void main(){ vec3 p = position; float a = t * .012 * (1. + fract(position.y)); p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; vec4 mv = modelViewMatrix * vec4(p,1.); vA = .25 + .3 * fract(position.x * 7.); gl_PointSize = min(5., 70. / -mv.z); gl_Position = projectionMatrix * mv; }"
-          fragmentShader="varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(1.,.72,.4, vA * max(0., 1. - d)); }" />
+          fragmentShader="varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(.75,.8,.9, vA * max(0., 1. - d)); }" />
       </points>}
     </>
   )
-}
-
-/** Restrained bloom: only what is brighter than the panels' white glows. */
-function Bloom() {
-  const { gl, scene, camera, size } = useThree()
-  const fx = useMemo(() => {
-    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
-    c.addPass(new RenderPass(scene, camera)); c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 0.62)); c.addPass(new OutputPass())
-    return c
-  }, [gl, scene, camera])
-  useEffect(() => { fx.setPixelRatio(gl.getPixelRatio()); fx.setSize(size.width, size.height) }, [fx, size, gl])
-  useEffect(() => () => { fx.passes.forEach((p) => p.dispose()); fx.dispose() }, [fx])
-  useFrame((_, dt) => fx.render(dt), 1)
-  return null
 }
 
 export function Ticker({ fps }: { fps: number }) {
@@ -255,7 +237,7 @@ export function Ticker({ fps }: { fps: number }) {
 function Axes() {
   const pts = (x: number, y: number, z: number) => new Float32Array([-x, -y, -z, x, y, z])
   return <>{[[23, 0, 0], [0, 11, 0], [0, 0, 23]].map((a, i) => (
-    <lineSegments key={i}><bufferGeometry><bufferAttribute attach="attributes-position" args={[pts(a[0], a[1], a[2]), 3]} /></bufferGeometry><lineBasicMaterial color="#8a7a68" /></lineSegments>
+    <lineSegments key={i}><bufferGeometry><bufferAttribute attach="attributes-position" args={[pts(a[0], a[1], a[2]), 3]} /></bufferGeometry><lineBasicMaterial color="#5b606c" /></lineSegments>
   ))}</>
 }
 

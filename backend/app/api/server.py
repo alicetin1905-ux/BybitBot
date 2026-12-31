@@ -423,6 +423,16 @@ async def market(symbol: str, e: Engine = Depends(ready)):
             "liquidations": [q for q in e.liqs if q["symbol"] == symbol]}
 
 
+@api.get("/market/{symbol}/book")
+async def book(symbol: str, e: Engine = Depends(ready)):
+    """Visible order book for display: up to 50 levels a side as [price, quantity]. Null until a fresh one has arrived."""
+    known(symbol, e)
+    b = await e.view_book(symbol)
+    if b is None or not b.valid or time.time() - b.ts > 15:
+        return {"symbol": symbol, "ts": None, "bids": [], "asks": []}
+    return {"symbol": symbol, "ts": b.ts, "bids": sorted(b.bids.items(), reverse=True)[:50], "asks": sorted(b.asks.items())[:50]}
+
+
 def indicators(r: np.ndarray) -> dict:
     """The same functions the strategies use, so the chart cannot disagree with the engine."""
     t, _, h, lo, c, v = r[:, :6].T

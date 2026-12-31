@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Logo, Room } from '../art/Art'
+import { Logo } from '../art/Art'
 import { post } from '../lib/api'
 import { useStore } from '../lib/store'
 
@@ -8,8 +8,7 @@ export function Login({ offline }: { offline: string }) {
   const [error, setError] = useState(offline), [busy, setBusy] = useState(false)
   return (
     <main className="grid h-full place-items-center p-4">
-      <Room className="fixed inset-0 h-full w-full opacity-60" />
-      <form className="relative w-full max-w-sm space-y-3 surface p-8" onSubmit={async (e) => {
+      <form className="w-full max-w-sm space-y-4 surface p-8" onSubmit={async (e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
         setBusy(true); setError('')
@@ -17,12 +16,12 @@ export function Login({ offline }: { offline: string }) {
         catch (x: any) { setError(x.message) }
         setBusy(false)
       }}>
-        <div className="flex items-center gap-3"><Logo /><h1 className="text-[28px] text-gold">BTC IMPULSE</h1></div>
-        <p className="text-soft">AI Trading Command Center. Demo trading only. No live orders can be placed.</p>
+        <div className="flex items-center gap-3"><Logo size={42} /><h1 className="text-[24px] tracking-tight">BTC IMPULSE</h1></div>
+        <p className="text-soft">Your own trading bot. Demo trading only, no live orders can be placed. Not a Bybit product; do not enter your Bybit password here.</p>
         <label className="block text-soft">User name<input name="username" autoComplete="username" required defaultValue="admin" className="mt-1 w-full field !py-2" /></label>
         <label className="block text-soft">Password<input name="password" type="password" autoComplete="current-password" required autoFocus className="mt-1 w-full field !py-2" /></label>
         {error && <p role="alert" className="text-warn">{error}</p>}
-        <button disabled={busy} className="w-full head rounded-md bg-info px-3 py-2.5 text-bg disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button disabled={busy} className="w-full head rounded-md bg-info px-3 py-2.5 text-bg hover:bg-gold disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
     </main>
   )

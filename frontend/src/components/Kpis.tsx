@@ -1,4 +1,3 @@
-import { ChartColumnBig, Coins, TrendingDown, Trophy } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { num, pct, signed, spct, tone, usd } from '../lib/format'
 import { useStore } from '../lib/store'
@@ -74,33 +73,26 @@ export function Kpis() {
   )
 }
 
-/** Part of a whole as a ring. */
-function Ring({ share: v, children, size = 62, thick = 8 }: { share: number | null | undefined; children?: ReactNode; size?: number; thick?: number }) {
-  const r = (size - thick) / 2, l = 2 * Math.PI * r
-  return <span className="relative grid shrink-0 place-items-center text-gold" style={{ width: size, height: size }}><svg aria-hidden width={size} height={size} className="absolute inset-0 -rotate-90"><circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-raised)" strokeWidth={thick} /><circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-info)" strokeWidth={thick} strokeDasharray={`${l * Math.min(1, Math.max(0, v ?? 0))} 9999`} /></svg>{children}</span>
-}
-
-/** The six cards above the dashboard. */
+/** The six figures above the dashboard. */
 export function KpiStrip() {
   const cards = useCards(), { account: a, conn } = useStore(), by = (k: string) => cards.find((c) => c.k.startsWith(k))!
   const bal = by('Account'), eq = by('Equity'), real = by('Realized'), open = by('Unrealized'), win = by('Win'), pf = by('Profit'), dd = by('Max'), ex = by('Total exposure')
   const start = a.daily_pnl != null && a.equity ? a.equity - a.daily_pnl : 0, day = a.daily_pnl, up = (x: number | null | undefined) => (x == null || Math.abs(x) < 0.005 ? '' : x > 0 ? '▲ ' : '▼ ')
-  const box = (k: string, tip: string, icon: ReactNode, value: ReactNode, note: ReactNode, side?: ReactNode, red?: boolean) => (
-    <div key={k} tabIndex={0} data-tip={tip} className={`flex min-w-0 items-center gap-3 px-3.5 py-2.5 2xl:px-5 ${red ? 'surface-red' : 'surface'}`}>
-      <span className="shrink-0 text-info max-sm:hidden lg:max-xl:hidden [filter:drop-shadow(0_0_6px_rgb(255_140_20/.55))]">{icon}</span>
-      <div className="min-w-0 flex-1"><div className="truncate text-[14.5px] text-soft">{k}</div><div className="num truncate text-[22px] leading-7 font-medium">{value}</div><div className="num truncate text-[13px]">{note}</div></div>
-      {side && <div className="w-[21%] max-w-28 shrink-0 self-end max-2xl:hidden has-[.bars]:max-[1850px]:hidden">{side}</div>}
+  const box = (k: string, tip: string, value: ReactNode, note: ReactNode, side?: ReactNode) => (
+    <div key={k} tabIndex={0} data-tip={tip} className="flex min-w-0 items-center gap-3 bg-panel px-3 py-1.5">
+      <div className="min-w-0 flex-1"><div className="truncate text-[12px] text-dim">{k}</div><div className="num truncate text-[18px] leading-6 font-semibold">{value}</div><div className="num truncate text-[12px]">{note}</div></div>
+      {side && <div className="w-[34%] max-w-32 shrink-0 max-xl:hidden">{side}</div>}
     </div>)
   const V = ({ c, k = c.k.split(',')[0] }: { c: Card; k?: string }) => <span data-kpi={k} className={c.c ?? ''}><Animated value={c.v} format={c.f} /></span>
-  const unit = <span className="text-[13px] text-soft"> USDT</span>
+  const unit = <span className="text-[12px] font-normal text-dim"> USDT</span>
   return (
-    <section aria-label="Key figures" className={`grid shrink-0 grid-cols-2 gap-2.5 px-2.5 pt-2.5 md:grid-cols-3 lg:grid-cols-[1.17fr_1.1fr_.82fr_.84fr_1.15fr_.92fr] ${conn === 'live' ? '' : 'stale'}`}>
-      {box('Account balance', `${bal.tip}\n${eq.tip}`, <Coins size={46} strokeWidth={1.4} />, <><V c={bal} />{unit}</>, <span className={tone(a.total_pnl)}>{up(a.total_pnl)}{by('Total PnL').note ?? '–'} <span className="text-dim">equity <span data-kpi="Equity"><Animated value={eq.v} format={eq.f} /></span></span></span>, bal.hist && <Spark className="h-14" data={eq.hist!} label="Equity, recorded history" />)}
-      {box('Daily PnL', 'Change of equity since 00:00 UTC. Realized is the net result of closed trades, unrealized the change of open positions.', <ChartColumnBig size={44} strokeWidth={1.4} />, <><span data-kpi="Daily PnL" className={money(day)}><Animated value={day} format={s2} /></span>{unit}</>, <span className={money(day)}>{up(day)}{start ? spct((day ?? 0) / start) : '–'} <span className="text-dim">realized {real.f(real.v)}</span></span>, open.hist && <Spark className="h-14" data={open.hist} label="Unrealized result, recorded history" />)}
-      {box(win.k, win.tip, <Ring share={win.v}><Trophy size={22} /></Ring>, <V c={win} />, <span className="text-dim">{win.note ?? '\u00a0'}</span>)}
-      {box(pf.k, pf.tip, <Trophy size={44} strokeWidth={1.4} />, <V c={pf} />, <span className="text-dim">{pf.note ?? '\u00a0'}</span>)}
-      {box(dd.k, dd.tip, <TrendingDown size={46} strokeWidth={1.6} className="text-down" />, <span className={dd.v ? 'text-down' : ''}><V c={dd} /></span>, <span className="text-dim">{dd.note ?? '\u00a0'}</span>, eq.hist && <Spark className="h-14" color="var(--color-down)" data={drawdowns(eq.hist)} label="Drawdown from the peak, recorded history" />, true)}
-      {box('Total exposure', ex.tip, <Ring share={ex.v} thick={11} />, <span data-kpi="Total exposure"><Animated value={ex.v} format={p1} /></span>, <span className="text-dim">{ex.note ?? '\u00a0'} of equity</span>, ex.hist?.slice(-10).some(Boolean) && <div className="bars"><Bars data={ex.hist} /></div>)}
+    <section aria-label="Key figures" className={`grid shrink-0 grid-cols-2 gap-px border-b border-line bg-line md:grid-cols-3 lg:grid-cols-[1.25fr_1.2fr_.8fr_.8fr_1.1fr_1fr] ${conn === 'live' ? '' : 'stale'}`}>
+      {box('Account balance', `${bal.tip}\n${eq.tip}`, <><V c={bal} />{unit}</>, <span className={tone(a.total_pnl)}>{up(a.total_pnl)}{by('Total PnL').note ?? '–'} <span className="text-dim">equity <span data-kpi="Equity"><Animated value={eq.v} format={eq.f} /></span></span></span>, bal.hist && <Spark className="h-9" data={eq.hist!} label="Equity, recorded history" />)}
+      {box('Daily PnL', 'Change of equity since 00:00 UTC. Realized is the net result of closed trades, unrealized the change of open positions.', <><span data-kpi="Daily PnL" className={money(day)}><Animated value={day} format={s2} /></span>{unit}</>, <span className={money(day)}>{up(day)}{start ? spct((day ?? 0) / start) : '–'} <span className="text-dim">realized {real.f(real.v)}</span></span>, open.hist && <Spark className="h-9" data={open.hist} label="Unrealized result, recorded history" />)}
+      {box(win.k, win.tip, <V c={win} />, <span className="text-dim">{win.note ?? '\u00a0'}</span>)}
+      {box(pf.k, pf.tip, <V c={pf} />, <span className="text-dim">{pf.note ?? '\u00a0'}</span>)}
+      {box(dd.k, dd.tip, <span className={dd.v ? 'text-down' : ''}><V c={dd} /></span>, <span className="text-dim">{dd.note ?? '\u00a0'}</span>, eq.hist && <Spark className="h-9" color="var(--color-down)" data={drawdowns(eq.hist)} label="Drawdown from the peak, recorded history" />)}
+      {box('Total exposure', ex.tip, <span data-kpi="Total exposure"><Animated value={ex.v} format={p1} /></span>, <span className="text-dim">{ex.note ?? '\u00a0'} of equity</span>, ex.hist?.slice(-10).some(Boolean) && <div className="bars"><Bars data={ex.hist} /></div>)}
     </section>
   )
 }
@@ -108,5 +100,5 @@ const drawdowns = (h: (number | null)[]) => { let top = 0; return h.map((x) => {
 /** The last recorded values as bars. */
 function Bars({ data }: { data: (number | null)[] }) {
   const v = data.slice(-10).map((x) => x ?? 0), max = Math.max(...v)
-  return max ? <div role="img" aria-label="Exposure, last recordings" className="flex h-12 items-end gap-[3px]">{v.map((x, i) => <span key={i} className="flex-1 bg-info" style={{ height: `${Math.max(2, (x / max) * 100)}%` }} />)}</div> : null
+  return max ? <div role="img" aria-label="Exposure, last recordings" className="flex h-9 items-end gap-[3px]">{v.map((x, i) => <span key={i} className="flex-1 bg-info" style={{ height: `${Math.max(2, (x / max) * 100)}%` }} />)}</div> : null
 }

@@ -1,4 +1,4 @@
-import '@fontsource-variable/roboto-condensed/wght.css'
+import '@fontsource-variable/ibm-plex-sans/wght.css'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './index.css'
