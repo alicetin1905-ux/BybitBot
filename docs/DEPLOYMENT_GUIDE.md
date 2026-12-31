@@ -36,6 +36,10 @@ trading.example.com {
   reverse_proxy 127.0.0.1:8080
 }
 ```
+On a Mac with `scripts/mac-service.sh`, Tailscale is simpler: `tailscale serve --bg 5173` gives an https address that only devices in your own
+tailnet can open; `tailscale serve reset` ends it. The dashboard accepts names ending in `.ts.net`. **Never use `tailscale funnel`**: that puts it
+on the public internet.
+
 Behind a proxy all logins share one address, so five wrong passwords lock the login for everybody for 15 minutes.
 
 ## Running 24/7
