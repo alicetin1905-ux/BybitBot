@@ -82,6 +82,10 @@ case "${1:-}" in
     [ -d "$ROOT/frontend/node_modules" ] || die "eerst installeren: cd frontend && npm ci"
     grep -qE '^DASHBOARD_PASSWORD=.+' "$ROOT/backend/.env" || die "DASHBOARD_PASSWORD ontbreekt in backend/.env"
     command -v node >/dev/null || die "node niet gevonden"
+    if [ "$ROOT/frontend/package-lock.json" -nt "$ROOT/frontend/node_modules/.package-lock.json" ]; then # an update can bring new packages
+      echo "Pakketten bijwerken..."
+      (cd "$ROOT/frontend" && npm ci --no-audit --no-fund >/dev/null) || die "pakketten bijwerken mislukt; probeer: cd frontend && npm ci"
+    fi
     echo "Dashboard bouwen..."
     (cd "$ROOT/frontend" && npm run build >/dev/null) || die "bouwen mislukt; probeer: cd frontend && npm run build"
     stop_all
