@@ -15,7 +15,7 @@
 |---|---|---|
 | Backend | 209 passed | `cd backend && .venv/bin/pytest -q -n 4` |
 | Frontend unit | 28 passed | `cd frontend && npm test` |
-| Browser, panels against backend figures, all sizes | 67 of 67 (more with a stub AI and a richer history) | `node e2e/panels.cjs <url> <password>` |
+| Browser, panels against backend figures, all sizes | 70 of 70 (more with a stub AI and a richer history) | `node e2e/panels.cjs <url> <password>` |
 | Browser, faults | 28 of 28 | `node e2e/faults.cjs <url> <password> <viewer password>` |
 | Browser, trading commands and backend restart | 22 of 22 (last run without the restart) | `node e2e/commands.cjs <url> <password> <pid or 0> <simulator url>` |
 
@@ -35,6 +35,7 @@ backup was restored into a second database.
 
 Bugs found by running the system and fixed: blank chart (candles in the wrong order), page error on tab change, missing
 correlations on short timeframes, first backup taken before tables existed, unclear failure of studies on 5m,
+moving light effects in the 3D views that stood still because the 3D library copied their values,
 stored exit and target orders that stayed "submitted" for ever, historical charts that ignored their end date.
 
 One backend test, `test_full_pipeline_order_fill_target_close_journal`, failed once when the suites ran side by side: the simulated

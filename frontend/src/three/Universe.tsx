@@ -6,7 +6,7 @@ import { live, matches, sets, useStore } from '../lib/store'
 import type { Market } from '../lib/types'
 import { Atlas, SIDE } from './atlas'
 import { Label } from './labels'
-import { brightness, calm, COLORS, hasGroups, nodeColor, positions, R, radius, type Layout } from './layout'
+import { bind, brightness, calm, COLORS, hasGroups, nodeColor, positions, R, radius, type Layout } from './layout'
 
 const MAX = 1000
 const white = new THREE.Color('#ffffff')
@@ -109,12 +109,12 @@ export function Universe({ mode, glow, names }: { mode: Layout; glow: boolean; n
         onPointerMove={(e) => { e.stopPropagation(); setHover(pick(e) ?? null) }}
         onPointerOut={() => setHover(null)}
       >
-        <shaderMaterial transparent uniforms={disc.u} vertexShader={DISC_V} fragmentShader={DISC_F} />
+        <shaderMaterial transparent ref={bind(disc.u)} vertexShader={DISC_V} fragmentShader={DISC_F} />
       </instancedMesh>
       {glow && (
         <points ref={halo} geometry={haloGeo} frustumCulled={false} raycast={() => null}>
           <shaderMaterial
-            transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={UNI}
+            transparent depthWrite={false} blending={THREE.AdditiveBlending} ref={bind(UNI)}
             vertexShader={`attribute vec3 tint; attribute float size; varying vec3 vC; uniform float k;
               void main(){ vC = tint; vec4 mv = modelViewMatrix * vec4(position,1.); mv.z -= .08; gl_PointSize = min(size * k / -mv.z, 160.); gl_Position = projectionMatrix * mv; }`}
             fragmentShader={`varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = pow(max(0., 1. - d), 2.4); gl_FragColor = vec4(vC, a * .55); }`}

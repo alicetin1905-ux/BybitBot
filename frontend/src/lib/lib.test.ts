@@ -1,4 +1,4 @@
-import { across, high, rowOf, scaleOf } from './liq'
+import { across, rowOf, scaleOf, ticks } from './liq'
 import { assign, plate } from '../three/atlas'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { blocked, ACTIONS } from '../components/Controls'
@@ -136,11 +136,11 @@ describe('logo atlas', () => {
 })
 
 describe('liquidation map', () => {
-  it('places prices, hours and heights', () => {
+  it('places prices and hours', () => {
     const l = { low: 90, high: 110, hours: [0, 36e5, 72e5] }
     expect(across(l, 100)).toBe(0.5); expect(across(l, 111)).toBeNull(); expect(across(l, 89)).toBeNull()
     expect(rowOf(l, 72e5)).toBe(0); expect(rowOf(l, 0)).toBe(2); expect(rowOf(l, -36e5)).toBeNull(); expect(rowOf(l, 108e5)).toBe(0)
-    expect(high(4, 16)).toBe(0.5); expect(high(-1, 16)).toBe(0); expect(scaleOf([])).toBe(1)
+    expect(ticks(53000, 67900, 6)).toEqual([55000, 57500, 60000, 62500, 65000, 67500]); expect(ticks(0.11, 0.19, 4)).toHaveLength(4); expect(scaleOf([])).toBe(1)
     const g = [Array.from({ length: 1000 }, (_, i) => i + 1), [1e9]]; expect(scaleOf(g)).toBeLessThan(1001)
   })
 })

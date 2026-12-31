@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { AGENTS } from '../components/Intelligence'
 import { live, useStore } from '../lib/store'
-import { calm, COLORS, R } from './layout'
+import { bind, calm, COLORS, R } from './layout'
 import { Label } from './labels'
 import { nodeAt } from './Universe'
 
@@ -39,13 +39,13 @@ function Shell({ dots }: { dots: number }) {
     <group>
       <mesh raycast={() => null} renderOrder={-1}>
         <sphereGeometry args={[R - 0.05, 64, 48]} />
-        <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} uniforms={uni}
+        <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} ref={bind(uni)}
           vertexShader="varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vY = position.y; gl_Position = projectionMatrix * mv; }"
           fragmentShader={`varying vec3 vN; varying vec3 vV; varying float vY; uniform vec3 tint; uniform float t; uniform float scan;
             void main(){ float rim = pow(1. - abs(dot(vN, vV)), 3.2); float y = ${R.toFixed(1)} * (1. - 2. * fract(t * .42)); float band = exp(-pow((vY - y) * 1.6, 2.)) * scan; gl_FragColor = vec4(tint * (rim * .55 + band * .5), 1.); }`} />
       </mesh>
       <points geometry={geo} raycast={() => null}>
-        <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uni}
+        <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} ref={bind(uni)}
           vertexShader={`uniform float t; uniform float scan; uniform float k; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vec3 n = normalize(normalMatrix * normalize(position));
             float front = smoothstep(-.3, .6, n.z); float y = ${R.toFixed(1)} * (1. - 2. * fract(t * .42)); vA = mix(.07, .3, front) + exp(-pow((position.y - y) * 1.1, 2.)) * scan; gl_PointSize = 62. * k / -mv.z; gl_Position = projectionMatrix * mv; }`}
           fragmentShader="varying float vA; uniform vec3 tint; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(tint, vA * (1. - d * 1.4)); }" />

@@ -9,7 +9,7 @@ import { hasWebgl } from '../lib/webgl'
 import { base, big, num, price, spct, tone } from '../lib/format'
 import { useStore, type Filter, type Quality } from '../lib/store'
 import { Core, Execution, Links } from './Core'
-import { calm, COLORS, hasGroups, LEVEL, phaseColor, QUALITY, regimeTint, software, type Layout, type Level } from './layout'
+import { bind, calm, COLORS, hasGroups, LEVEL, phaseColor, QUALITY, regimeTint, software, type Layout, type Level } from './layout'
 import { Effects } from './Effects'
 import { LabelLayer, Projector } from './labels'
 import { Portfolio } from './Portfolio'
@@ -203,7 +203,7 @@ function Surroundings({ particles, rich, bare }: { particles: number; rich: bool
       <directionalLight position={[20, 30, 18]} intensity={1.7} />
       <directionalLight position={[-22, -6, -16]} intensity={0.9} color={COLORS.gold} />
       {particles > 0 && <points geometry={geo} raycast={() => null} frustumCulled={false}>
-        <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={uni}
+        <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} ref={bind(uni)}
           vertexShader="uniform float t; varying float vA; void main(){ vec3 p = position; float a = t * .012 * (1. + fract(position.y)); p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz; vec4 mv = modelViewMatrix * vec4(p,1.); vA = .25 + .3 * fract(position.x * 7.); gl_PointSize = min(5., 70. / -mv.z); gl_Position = projectionMatrix * mv; }"
           fragmentShader="varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(.75,.8,.9, vA * max(0., 1. - d)); }" />
       </points>}

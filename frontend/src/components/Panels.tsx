@@ -22,17 +22,17 @@ export function CoreStage({ style }: P) {
   const { quality, stage, set } = useStore(), symbol = useMarket(), map = stage === 'liq', book = useBook(symbol, !map), liq = useLiq(symbol, map), sim = useStore((s) => s.status?.simulator), off = quality === 'off', [gl] = useState(hasWebgl)
   const note = off ? 'The 3D view is off. Every figure and control is available without it.' : 'The 3D view is not available on this device. Trading is unaffected.'
   const flat = map ? <FlatLiq liq={liq.data} note={note} /> : <FlatDepth snap={book.now} note={note} />, day = liq.data?.day
+  const pick = <div className="pointer-events-auto w-fit"><Seg label="Middle of the dashboard" value={stage} onChange={(v) => set({ stage: v })} items={[['book', 'Order book'], ['liq', 'Liquidations']]} /></div>
   return (
     <section aria-label={map ? 'Liquidation map' : 'Order book'} style={style} className="surface min-h-[400px] overflow-hidden xl:min-h-0">
       <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>{off || !gl ? flat : <Stage snaps={book.snaps} symbol={symbol} liq={map ? liq.data : undefined} fallback={flat} />}</Suspense>
-      <div className="pointer-events-none absolute top-0 left-0 z-20 max-w-[min(100%,34rem)] bg-[linear-gradient(100deg,rgb(5_6_7/.95)_65%,transparent)] py-2 pr-10 pl-3">
-        <h2 className="text-[14px]">{base(symbol)} {map ? 'liquidation map' : 'order book'}</h2>
-        {map ? <p className={`text-[12px] ${liq.error || liq.data?.problem ? 'text-warn' : 'text-soft'}`}>{liq.error || (!liq.data ? 'Calculating…' : liq.data.problem ? `${liq.data.problem}. No estimate.` : `Estimate${sim ? ', simulator' : ''}. No exchange publishes these levels`)}{day && <span className="block text-soft md:hidden">Reported, 24h: longs {big(day.LONG)}, shorts {big(day.SHORT)}</span>}</p>
+      <div className={`pointer-events-none absolute top-0 left-0 z-20 ${map ? 'max-w-[min(100%,46rem)] md:pr-52' : 'max-w-[min(100%,34rem)]'} bg-[linear-gradient(100deg,rgb(5_6_7/.95)_65%,transparent)] py-2 pr-10 pl-3`}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h2 className="text-[14px]">{base(symbol)} {map ? 'liquidation map' : 'order book'}</h2>{pick}{map && <span className="text-[11px] text-dim">Estimate{sim ? ', simulator' : ''}</span>}</div>
+        {map ? <p className={`text-[12px] ${liq.error || liq.data?.problem ? 'text-warn' : 'text-soft'}`}>{liq.error || (!liq.data ? 'Calculating…' : liq.data.problem ? `${liq.data.problem}. No estimate.` : <><b className="font-medium text-down">Red</b>: shorts liquidated if the price rises. <b className="font-medium text-up">Green</b>: longs if it falls. Brighter: more money. Dots: really happened.</>)}{day && <span className="block text-soft md:hidden">Really liquidated, 24h: longs {big(day.LONG)}, shorts {big(day.SHORT)}</span>}</p>
           : <p className={`text-[12px] ${book.fresh ? 'text-soft' : 'text-warn'}`}>{book.error || (book.fresh ? `${sim ? 'Simulator' : 'Bybit'}, live. Newest in front, earlier ones behind it` : book.now ? 'No fresh book. The last one is shown.' : 'Waiting for the order book')}</p>}
-        <div className="pointer-events-auto mt-1.5 w-fit"><Seg label="Middle of the dashboard" value={stage} onChange={(v) => set({ stage: v })} items={[['book', 'Order book'], ['liq', 'Liquidations']]} /></div>
       </div>
       {map ? <LiqList liq={liq.data} /> : <Ladder snap={book.now} symbol={symbol} />}
-      <div className="pointer-events-none absolute bottom-1.5 left-3"><Suspense><PhaseLine /></Suspense></div>
+      {!map && <div className="pointer-events-none absolute bottom-1.5 left-3"><Suspense><PhaseLine /></Suspense></div>}
       {off && <button onClick={() => set({ quality: 'auto' })} className="absolute bottom-3 left-1/2 -translate-x-1/2 chip bg-panel hover:text-ink"><Orbit size={13} className="mr-1.5 inline" />Turn on the 3D view</button>}
     </section>
   )
@@ -45,12 +45,13 @@ function LiqList({ liq: l }: { liq: Liq | null }) {
   const row = (q: Cluster, c: string) => <div key={q.price} className="flex justify-between gap-2 px-2 leading-[19px]"><span className={c}>{price(q.price)}</span><span className="text-dim">{spct(q.distance, 1)}</span><span className="w-12 text-right text-soft">{big(q.usdt)}</span></div>
   const lev = Object.entries(l.assumed.leverage).map(([k, v]) => `${k}x ${Math.round(v * 100)}%`).join(', '), big1 = l.day.largest
   return (
-    <div aria-label="Liquidation figures" className="glass num absolute top-2 right-2 w-[196px] rounded-lg py-1.5 text-[12px] max-md:hidden">
-      <div tabIndex={0} data-tip={`From ${l.history_h} hours of open interest. Assumed for new positions: ${lev}. Real leverage, added margin and older positions are unknown.`} className="flex justify-between px-2 pb-0.5 text-[11px] text-dim"><span className="underline decoration-dotted underline-offset-2">Estimated clusters</span><span>USDT</span></div>
+    <div aria-label="Liquidation figures" className="glass num absolute z-30 top-2 right-2 w-[196px] rounded-lg py-1.5 text-[12px] max-md:hidden">
+      <div tabIndex={0} data-tip={`From ${l.history_h} hours of open interest. Assumed for new positions: ${lev}. No exchange publishes these levels. Real leverage, added margin and older positions are unknown.`} className="flex justify-between px-2 pb-0.5 text-[11px] text-dim"><span className="underline decoration-dotted underline-offset-2">If the price rises to</span><span>USDT, est.</span></div>
       {by(l.clusters.SHORT).map((q) => row(q, 'text-down'))}
       <div className="my-0.5 flex items-baseline justify-between border-y border-line px-2 py-0.5"><b className="text-[15px] font-semibold">{price(l.price)}</b><span className="text-[11px] text-dim">price</span></div>
+      <div className="flex justify-between px-2 pb-0.5 text-[11px] text-dim"><span>If the price falls to</span><span>USDT, est.</span></div>
       {by(l.clusters.LONG).map((q) => row(q, 'text-up'))}
-      <div tabIndex={0} data-tip="Liquidations the exchange reported while the bot was running. The pillars in the map show them for up to 72 hours. Green: a long was liquidated. Red: a short." className="mt-1.5 border-t border-line px-2 pt-1.5 text-[11px] text-dim"><span className="underline decoration-dotted underline-offset-2">Reported, 24h</span></div>
+      <div tabIndex={0} data-tip="Liquidations the exchange reported while the bot was running. The dots in the map are the largest of the last 72 hours. Green: a long was liquidated. Red: a short." className="mt-1.5 border-t border-line px-2 pt-1.5 text-[11px] text-dim"><span className="underline decoration-dotted underline-offset-2">Really liquidated, 24h</span></div>
       <div className="flex justify-between px-2 leading-[19px]"><span className="text-up">Longs</span><span>{big(l.day.LONG)}</span></div>
       <div className="flex justify-between px-2 leading-[19px]"><span className="text-down">Shorts</span><span>{big(l.day.SHORT)}</span></div>
       <div className="flex justify-between px-2 leading-[19px] text-soft"><span>Largest</span><span>{big1 ? `${big(big1.usdt)} at ${price(big1.price)}` : 'none yet'}</span></div>

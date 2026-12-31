@@ -11,11 +11,11 @@ import type { Market } from '../lib/types'
 import { Effects } from './Effects'
 import { LiqLand } from './LiqLand'
 import { Label, LabelLayer, Projector } from './labels'
-import { calm, COLORS, LEVEL, nodeColor, phaseColor, QUALITY, software, type Level } from './layout'
+import { bind, calm, COLORS, LEVEL, nodeColor, phaseColor, QUALITY, software, type Level } from './layout'
 import { hasWebgl } from '../lib/webgl'
 import { Guard, Ticker } from './Scene'
 
-/** The middle of the dashboard. In front the order book of one market as a landscape, or with `liq` its liquidation map, behind it every eligible market as a tower. */
+/** The middle of the dashboard. In front the order book of one market as a landscape, behind it every eligible market as a tower. With `liq` only its liquidation map. */
 export default function Stage({ snaps, symbol, liq, fallback }: { snaps: Snap[]; symbol: string; liq?: Liq | null; fallback: React.ReactNode }) {
   const { quality, autoLevel } = useStore(), [ok] = useState(hasWebgl), [lost, setLost] = useState(false)
   const level: Level = quality === 'auto' || quality === 'off' ? (software() ? 0 : autoLevel) : LEVEL[quality]
@@ -25,9 +25,9 @@ export default function Stage({ snaps, symbol, liq, fallback }: { snaps: Snap[];
       <Canvas className="!absolute inset-0" dpr={Math.min(devicePixelRatio || 1, QUALITY[level].dpr)} frameloop="demand" camera={{ position: EYE, fov: 38, far: 120 }} gl={{ antialias: level > 0 && !software(), powerPreference: 'high-performance' }}
         onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setLost(true) })}>
         <color attach="background" args={[COLORS.bg]} /><fog attach="fog" args={[COLORS.bg, 30, 66]} />
-        <Ticker fps={[12, 30, 60, 60][level]} /><View />
+        <Ticker fps={[12, 30, 60, 60][level]} />{liq === undefined && <View />}
         <ambientLight intensity={0.7} /><directionalLight position={[-8, 14, 12]} intensity={1.9} /><directionalLight position={[12, 6, -14]} intensity={1.2} color="#ffcf70" />
-        <Floor />{liq === undefined ? <Landscape snaps={snaps} symbol={symbol} rows={level ? KEEP : 45} /> : liq && <LiqLand key={symbol} liq={liq} />}<Towers symbol={symbol} names={level ? 9 : 6} />
+        {liq === undefined ? <><Floor /><Landscape snaps={snaps} symbol={symbol} rows={level ? KEEP : 45} /><Towers symbol={symbol} names={level ? 9 : 6} /></> : liq && <LiqLand key={symbol} liq={liq} />}
         <Projector />{level > 0 && !software() && <Effects strong={level > 1} />}
       </Canvas>
       <LabelLayer />
@@ -76,7 +76,7 @@ function Floor() {
     <>
       <primitive object={grid} />
       <mesh position={[0, -0.04, FRONT + 0.7 - depth / 2]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[W + 1.4, depth]} />
-        <shaderMaterial transparent depthWrite={false} uniforms={uni} vertexShader="varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }"
+        <shaderMaterial transparent depthWrite={false} ref={bind(uni)} vertexShader="varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }"
           fragmentShader="varying vec2 vU; uniform float t, run; uniform vec3 tint; uniform vec2 size; void main(){ vec2 p = vU * size, q = min(p, size - p); float e = min(q.x, q.y); float line = smoothstep(.09, .03, e), glow = exp(-e * 2.4) * .28; float a = p.y / size.y; float light = 1. + run * 2.2 * smoothstep(.12, 0., abs(fract(a - t * .35) - .5)); gl_FragColor = vec4(tint * light, (line + glow) * mix(1., .35, a)); }" /></mesh>
     </>
   )
@@ -203,5 +203,5 @@ function Beam({ symbol, at, color }: { symbol: string; at: THREE.Vector3; color:
   const uni = useMemo(() => ({ k: { value: 0.35 }, tint: { value: new THREE.Color(color) } }), []), m = useStore.getState().markets.get(symbol), h = m ? tall(m) : 1
   uni.tint.value.set(color)
   useFrame(() => { const f = live.fx.find((q) => q.symbol === symbol && performance.now() - q.at < 2500); uni.k.value += ((f ? 1.4 : 0.35) - uni.k.value) * 0.15 })
-  return <mesh position={[at.x, h + 2.5, at.z]} raycast={() => null}><cylinderGeometry args={[0.24, 0.36, 5, 6, 1, true]} /><shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} uniforms={uni} vertexShader="varying float vY; void main(){ vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }" fragmentShader="varying float vY; uniform float k; uniform vec3 tint; void main(){ gl_FragColor = vec4(tint, k * pow(1. - vY, 2.)); }" /></mesh>
+  return <mesh position={[at.x, h + 2.5, at.z]} raycast={() => null}><cylinderGeometry args={[0.24, 0.36, 5, 6, 1, true]} /><shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} ref={bind(uni)} vertexShader="varying float vY; void main(){ vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }" fragmentShader="varying float vY; uniform float k; uniform vec3 tint; void main(){ gl_FragColor = vec4(tint, k * pow(1. - vY, 2.)); }" /></mesh>
 }

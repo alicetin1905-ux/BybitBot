@@ -1,3 +1,4 @@
+import type { ShaderMaterial } from 'three'
 import type { Market } from '../lib/types'
 import { isRisky } from '../lib/store'
 
@@ -101,3 +102,5 @@ export const software = (() => {
   })())
 })()
 export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Gives a shader its values by reference. As a prop they would be copied, and later changes would never reach the screen. */
+export const bind = (u: ShaderMaterial['uniforms']) => (m: ShaderMaterial | null) => { if (m) m.uniforms = u }
