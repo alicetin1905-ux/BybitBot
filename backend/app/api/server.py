@@ -246,6 +246,26 @@ async def cancel_all(b: Confirm, e: Engine = Depends(ready)):
     return problem(await e.cmd_cancel_all())
 
 
+# ---- phone notifications ------------------------------------------------------------------------------
+@api.get("/notifications")
+async def notifications(e: Engine = Depends(eng), d: dict = Depends(session)):
+    """The topic lets anyone read along, so a viewer does not get it."""
+    return e.notify.view(d["r"] == "operator")
+
+
+@api.post("/notifications/on", dependencies=[Depends(operator)])
+async def notifications_on(e: Engine = Depends(ready)):
+    """Switches on and sends a test message; `error` says why that one failed."""
+    await e.notify.enable()
+    return e.notify.view(True)
+
+
+@api.post("/notifications/off", dependencies=[Depends(operator)])
+async def notifications_off(e: Engine = Depends(ready)):
+    await e.notify.disable()
+    return e.notify.view(True)
+
+
 # ---- account, positions, trades --------------------------------------------------------------------------
 async def pnl_periods(e: Engine) -> dict:
     """Realised PnL of closed trades per UTC period."""
@@ -508,6 +528,12 @@ async def agents(e: Engine = Depends(eng)):
                 n[a]["stances"][st] = c
         dec = {k: c for k, c in await s.execute(select(AiAnalysis.decision, func.count()).where(AiAnalysis.status == "ok").group_by(AiAnalysis.decision))}
     return {"status": e.ai.status(), "analysts": list(n.values()), "decisions": dec}
+
+
+@api.get("/ai/scorecard")
+async def scorecard(e: Engine = Depends(ready)):
+    """What became of the signals, traded or not. Results are in R and simulated with the rules of the backtest."""
+    return await e.shadow.view()
 
 
 @api.get("/risk/status")

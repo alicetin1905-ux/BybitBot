@@ -45,6 +45,10 @@ COMMITTEE = COMMON.format(role="complete panel of six specialists and the Final 
     "\n\nAreas:\n" + "\n".join(f"- {k} ({role}): {area}" for k, (role, area) in ANALYSTS.items()) + \
     "\n\nThen the field `final`:\n" + FINAL
 
+# Only the wording: the enums, numbers and the judgement stay as they are.
+LANGUAGE = {"en": "", "nl": "\n\nWrite every free-text field in plain Dutch that a reader without trading experience understands. "
+                            "This changes only the wording, never your judgement or the values of the other fields."}
+
 REVIEW = """You review one closed demo trade for a systematic trading desk. Judge the process with the information available at entry, separately from the outcome: a losing trade can be well executed and a winning one poor. Use only the supplied values. One trade proves nothing, so phrase any suggested change as a hypothesis for backtesting, or return null."""
 
 
@@ -120,7 +124,7 @@ class AiDesk:
         async with self.sem:
             # Compact, sorted JSON of numbers and enums only; no free text from outside reaches the model.
             return await asyncio.wait_for(
-                self.provider.complete(system, json.dumps(payload, sort_keys=True, separators=(",", ":")), schema, effort),
+                self.provider.complete(system + LANGUAGE[self.s.text_language], json.dumps(payload, sort_keys=True, separators=(",", ":")), schema, effort),
                 self.s.ai_timeout_s * 2 + 5)
 
     def _done(self, ok: bool, status: str) -> None:

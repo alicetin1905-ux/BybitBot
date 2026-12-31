@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 import numpy as np
 from sqlalchemy import select
 
-from app.db import Database, Liquidation
+from app.db import Database, Liquidation, LiquidationCheck
 from app.exchange.rest import BybitError, BybitRest, TransportError
 
 log = logging.getLogger("liquidations")
@@ -30,6 +30,8 @@ HOURS, COLUMNS = 72, 96  # shown: time and price steps
 WINDOW = 200  # hours of history behind the estimate: one request
 KEEP_S = HOURS * 3600
 TTL = 120.0
+MIN_EVENTS, MIN_HOURS = 3, 48  # for a comparison, and for a conclusion
+CHECK_MARKETS, CHECK_COLUMNS = 25, 960
 
 
 @dataclass
@@ -96,6 +98,35 @@ def clusters(e: Estimate, price: float, count: int = 3, half: int = 2, apart: in
     return out
 
 
+def hit_score(e: Estimate, low: float, high: float, prices: list[float]) -> float | None:
+    """Did the reported liquidations fall where the map was full? Only prices the market really visited are compared, because no
+    liquidation can happen elsewhere. The result is the average rank of the places that were hit: 0.5 is chance, 1 is perfect."""
+    n = e.grid.shape[1]
+    step = (e.high - e.low) / n
+    v = np.convolve(e.grid[-1], np.ones(5), "same")
+    a, b = int(np.clip((low - e.low) / step, 0, n)), int(np.clip((high - e.low) / step + 1, 0, n))
+    v = v[a:b]
+    if len(v) < 8 or v.max() <= 0 or v.max() == v.min():
+        return None
+    at = [int((p - e.low) / step) - a for p in prices]
+    got = [float((v < v[k]).mean() + (v == v[k]).mean() / 2) for k in at if 0 <= k < len(v)]
+    return float(np.mean(got)) if len(got) >= MIN_EVENTS else None
+
+
+def judge(checks: list[tuple[int, float]]) -> dict:
+    """`checks`: (hour, score). Markets move together, so an hour counts as one observation and not every market in it."""
+    by: dict[int, list[float]] = {}
+    for h, s in checks:
+        by.setdefault(h, []).append(s)
+    if len(by) < 2:
+        return {"verdict": "early", "hours": len(by), "enough": MIN_HOURS, "score": None, "low": None, "high": None}
+    x = np.array([np.mean(v) for v in by.values()])
+    m, se = float(x.mean()), float(x.std(ddof=1) / np.sqrt(len(x)))
+    low, high = m - 1.96 * se, m + 1.96 * se
+    verdict = "early" if len(x) < MIN_HOURS else "better" if low > 0.5 else "worse" if high < 0.5 else "chance"
+    return {"verdict": verdict, "hours": len(x), "enough": MIN_HOURS, "score": m, "low": low, "high": high}
+
+
 class Liquidations:
     def __init__(self, db: Database, rest: BybitRest):
         self.db, self.rest = db, rest  # its own client: a failure here must not count as a trading API error
@@ -104,6 +135,7 @@ class Liquidations:
         self.cache: dict[str, tuple[float, dict]] = {}
         self.busy: dict[str, asyncio.Lock] = {}
         self.since = time.time()
+        self.checked: dict = judge([])
 
     # ---- recorded ----------------------------------------------------------------------------------------------
     def _add(self, sym: str, ts: float, side: str, price: float, usdt: float) -> None:
@@ -139,12 +171,65 @@ class Liquidations:
             await self.load()
         except Exception:
             log.exception("recorded liquidations could not be read")
+        done = 0
         while True:
             await asyncio.sleep(30)
             try:
                 await self.flush()
             except Exception:
                 log.exception("liquidations could not be stored")
+            hour = int((time.time() - 180) * 1000) // HOUR * HOUR - HOUR  # the last full one, once its data is out
+            if hour != done:
+                done = hour
+                try:
+                    await self.check(hour)
+                except Exception:
+                    log.exception("the liquidation map could not be checked")
+
+    # ---- is the estimate any good? -----------------------------------------------------------------------------
+    async def check(self, hour: int) -> None:
+        """Compares every new full hour up to `hour` with the map as it was when that hour began."""
+        last = (await self.db.get_config("liquidation_check") or {}).get("hour", 0)
+        first = max(last + HOUR, hour - (HOURS - 2) * HOUR)
+        todo: dict[str, dict[tuple[int, str], list[float]]] = {}
+        for sym, ev in self.events.items():
+            for ts, side, price, _ in list(ev):
+                h = int(ts * 1000) // HOUR * HOUR
+                if first <= h <= hour:
+                    # Bybit reports the bankruptcy price. The liquidation itself starts one maintenance margin earlier.
+                    todo.setdefault(sym, {}).setdefault((h, side), []).append(price * (1 + MAINTENANCE * (1 if side == "LONG" else -1)))
+        size = {s: sum(len(p) for p in c.values() if len(p) >= MIN_EVENTS) for s, c in todo.items()}
+        for sym in sorted((s for s in size if size[s]), key=lambda s: -size[s])[:CHECK_MARKETS]:
+            try:
+                bars, oi = await self._history(sym, 0)
+            except (BybitError, TransportError, ValueError, KeyError, TypeError) as e:
+                log.info("no check for %s: %s", sym, e)
+                continue
+            rows = await asyncio.to_thread(self._compare, sym, bars, oi, todo[sym])
+            if rows:
+                async with self.db.session() as s:
+                    s.add_all(rows)
+                    await s.commit()
+        await self.db.set_config("liquidation_check", {"hour": hour})
+        async with self.db.session() as s:
+            got = (await s.execute(select(LiquidationCheck.ts, LiquidationCheck.score))).all()
+        self.checked = judge([(int(ts.replace(tzinfo=ts.tzinfo or UTC).timestamp() * 1000), v) for ts, v in got])
+
+    @staticmethod
+    def _compare(sym: str, bars: np.ndarray, oi: np.ndarray, cells: dict[tuple[int, str], list[float]]) -> list[LiquidationCheck]:
+        out, at = [], {int(b[0]): i for i, b in enumerate(bars)}
+        maps: dict[int, Estimate] = {}
+        for (h, side), prices in cells.items():
+            k = at.get(h, 0)
+            if len(prices) < MIN_EVENTS or k < 24:
+                continue
+            if h not in maps:
+                maps[h] = estimate(bars[:k], oi[:k + 1], float(bars[k - 1, 4]), hours=1, columns=CHECK_COLUMNS)
+            start = float(bars[k, 1])
+            score = hit_score(maps[h], float(bars[k, 3]) if side == "LONG" else start, start if side == "LONG" else float(bars[k, 2]), prices)
+            if score is not None:
+                out.append(LiquidationCheck(ts=datetime.fromtimestamp(h / 1000, UTC), symbol=sym, side=side, events=len(prices), score=score))
+        return out
 
     # ---- view --------------------------------------------------------------------------------------------------
     async def _history(self, sym: str, oi_now: float) -> tuple[np.ndarray, np.ndarray]:
@@ -204,4 +289,4 @@ class Liquidations:
                 k = (int(ts * 1000) // HOUR * HOUR, c, side)
                 cells[k] = cells.get(k, 0.0) + usdt
         return {"recorded": [{"hour": h, "column": c, "side": s, "usdt": round(u)} for (h, c, s), u in cells.items()], "day": day,
-                "recording_since": self.since}
+                "recording_since": self.since, "check": self.checked}

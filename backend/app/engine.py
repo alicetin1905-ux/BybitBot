@@ -50,12 +50,14 @@ from app.market.liquidations import Liquidations
 from app.market.liquidity import Book
 from app.market.logos import Logos
 from app.market.universe import Ticker, Universe, fmt
+from app.notify import Notifier
 from app.quant.correlation import Correlation, rank01
 from app.quant.features import HTF, REGIMES, Frame, history_needed
 from app.quant.scoring import Context, score
 from app.quant.strategies import LIBRARY, VERSION, Signal, scan
 from app.risk.engine import Candidate, Costs, economics, evaluate, exposure, risk_state
 from app.risk.kill import KillSwitches
+from app.shadow import Shadow
 
 log = logging.getLogger("engine")
 # Everything except the scan progress, which would flood the table.
@@ -140,6 +142,8 @@ class Engine:
         self.tasks: dict[str, asyncio.Task] = {}
         self.logos = Logos(s.logo_folder, lambda: self.universe.eligible) if s.coin_logos else None
         self.liq_view = Liquidations(self.db, BybitRest(s))
+        self.shadow = Shadow(s, self.db, self.store, self.rest.now_ms)  # measures afterwards, decides nothing
+        self.notify = Notifier(s, self.db)
         self.liq_streams: PublicStreams | None = None  # separate connections, for display only
         self.task_errors: dict[str, dict] = {}
         self.ticker_ts = 0.0
@@ -172,6 +176,8 @@ class Engine:
                 log.exception("event could not be stored")
         if kind in ALERT:
             self._spawn(self._alert(f"[{self.s.environment}] {message}"))
+        if self.notify.on:
+            self._spawn(self.notify.event(kind, data or {}, level))
 
     def envelope(self, msg: dict) -> dict:
         return {**msg, "seq": self.seq, "ts": time.time(), "boot": self.boot}
@@ -220,6 +226,11 @@ class Engine:
     # ---- lifecycle -----------------------------------------------------------------------------------
     async def start(self) -> None:
         """Start and keep retrying in the background, so that the API can report what is wrong."""
+        try:
+            await self.notify.load()
+        except Exception:
+            log.exception("notification settings could not be read")  # the start-up below reports a broken database
+        self.tasks["notify"] = asyncio.create_task(self.notify.run())
         self.tasks["startup"] = asyncio.create_task(self._startup())
 
     async def _startup(self) -> None:
@@ -286,6 +297,7 @@ class Engine:
             self.tasks[name] = asyncio.create_task(self._forever(name, fn, every))
         self.tasks["scan"] = asyncio.create_task(self._scan_loop())
         self.tasks["liquidations"] = asyncio.create_task(self.liq_view.run())
+        self.tasks["shadow"] = asyncio.create_task(self.shadow.run())
         if self.logos:
             self.tasks["logos"] = asyncio.create_task(self.logos.run())
         prev = (await self.db.get_config("mode") or {}).get("mode", "STOPPED")
@@ -741,15 +753,13 @@ class Engine:
             return await self._finish(x, "risk rejected", "; ".join(pre.reasons))
         self.set_phase("ANALYZING", sym)
         self._set(x, "analyzing")
-        if self.ai.provider:
-            await self.emit("ai_started", f"{sym}: analysis started", {"symbol": sym, "proposed": g.side, "score": x.score})
-        book = self.books[sym].metrics() if sym in self.books else None
-        v = x.verdict = await self.ai.analyse(g.side, self.payload(x, pre, book), lambda: self.publish({"type": "ai", "ai": self.ai.status()}))
-        await self._store_verdict(x, v)
-        if v.status != "disabled":
-            await self.emit("ai_decision", f"{sym}: {v.decision}, confidence {v.confidence:.0%}" if v.usable else f"{sym}: analysis {v.status}",
-                            {"symbol": sym, "decision": v.decision, "confidence": v.confidence, "status": v.status, "proposed": g.side},
-                            "info" if v.usable else "warning")
+        v = await self._known_verdict(x) if self.ai.provider else None
+        if v:
+            x.verdict = v
+            await self.emit("ai_decision", f"{sym}: {v.decision}, confidence {v.confidence:.0%} (earlier answer for this signal)",
+                            {"symbol": sym, "decision": v.decision, "confidence": v.confidence, "status": v.status, "proposed": g.side, "reused": True})
+        else:
+            v = await self._ask_ai(x, pre)
         order = g.order
         if v.usable:
             if v.decision != g.side:
@@ -795,6 +805,33 @@ class Engine:
         await self._finish(x, "ordered" if ok else "order failed", detail)
         await self.acct.update()
         return None
+
+    async def _ask_ai(self, x: Setup, pre) -> Verdict:
+        sym = x.symbol
+        if self.ai.provider:
+            await self.emit("ai_started", f"{sym}: analysis started", {"symbol": sym, "proposed": x.signal.side, "score": x.score})
+        book = self.books[sym].metrics() if sym in self.books else None
+        v = x.verdict = await self.ai.analyse(x.signal.side, self.payload(x, pre, book), lambda: self.publish({"type": "ai", "ai": self.ai.status()}))
+        await self._store_verdict(x, v)
+        if v.status != "disabled":
+            await self.emit("ai_decision", f"{sym}: {v.decision}, confidence {v.confidence:.0%}" if v.usable else f"{sym}: analysis {v.status}",
+                            {"symbol": sym, "decision": v.decision, "confidence": v.confidence, "status": v.status, "proposed": x.signal.side},
+                            "info" if v.usable else "warning")
+        return v
+
+    async def _known_verdict(self, x: Setup) -> Verdict | None:
+        """The answer the AI already gave for this very signal bar, for example just before a restart. Asking again costs calls and
+        gives no new view. Every risk and execution check still runs on fresh data."""
+        rows = await self.db.rows(select(AiAnalysis).join(StrategySignal, AiAnalysis.signal_id == StrategySignal.id).where(
+            StrategySignal.symbol == x.symbol, StrategySignal.strategy == x.signal.strategy, StrategySignal.side == x.signal.side,
+            StrategySignal.bar == x.bar, StrategySignal.entry == x.signal.entry, StrategySignal.stop == x.signal.stop, AiAnalysis.status == "ok")
+            .order_by(AiAnalysis.id.desc()).limit(1))
+        if not rows or "entry_order" not in rows[0].data:
+            return None
+        a, d = rows[0], rows[0].data
+        reports = await self.db.rows(select(AgentAnalysis).where(AgentAnalysis.analysis_id == a.id))
+        return Verdict("ok", a.decision, a.confidence, d["raw_confidence"], d["rationale"], d["disagreements"], {r.agent: r.data for r in reports},
+                       d["entry_order"], d["stop_price"], d["latency_s"], a.model)
 
     async def _risk_check(self, x: Setup, d, stage: str) -> None:
         msg = f"passed, risk {d.risk:.2f} USDT" if d.approved else "failed: " + "; ".join(d.reasons)
@@ -846,7 +883,8 @@ class Engine:
         a = await self.db.add(AiAnalysis(signal_id=x.signal_id, symbol=x.symbol, decision=v.decision, confidence=v.confidence,
                                          status=v.status, model=v.model or "none",
                                          data={"rationale": v.rationale, "disagreements": v.disagreements, "side": x.signal.side,
-                                               "latency_s": v.latency_s, "raw_confidence": v.raw_confidence, "score": x.score}))
+                                               "latency_s": v.latency_s, "raw_confidence": v.raw_confidence, "score": x.score,
+                                               "entry_order": v.entry_order, "stop_price": v.stop_price}))
         for k, r in v.reports.items():
             await self.db.add(AgentAnalysis(analysis_id=a.id, agent=k, stance=r["stance"], confidence=r["confidence"], data=r))
         self.publish({"type": "verdict", "symbol": x.symbol, "verdict": v.as_dict()})

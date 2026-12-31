@@ -281,7 +281,37 @@ class Liquidation(TsMixin, Base):
     usdt: Mapped[float]
 
 
-RETENTION_DAYS = {Liquidation: 3, CandleRow: 120, MarketSnapshot: 14, MarketRegime: 30, SystemEvent: 60, StrategySignal: 180,
+class LiquidationCheck(TsMixin, Base):
+    """How well the estimated levels matched the reported liquidations of one hour. 0.5 is what chance gives. `ts` is the hour."""
+    __tablename__ = "liquidation_checks"
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(5))
+    events: Mapped[int]
+    score: Mapped[float]
+
+
+class ShadowTrade(TsMixin, Base):
+    """What a signal would have become, whether or not the bot traded it. Never read by a decision."""
+    __tablename__ = "shadow_trades"
+    symbol: Mapped[str] = mapped_column(String(40))
+    strategy: Mapped[str] = mapped_column(String(24))
+    side: Mapped[str] = mapped_column(String(5))
+    tf: Mapped[str] = mapped_column(String(4))
+    bar: Mapped[int] = mapped_column(BigInteger, index=True)
+    entry: Mapped[float]
+    stop: Mapped[float]
+    score: Mapped[float | None]
+    status: Mapped[str] = mapped_column(String(24))  # what the bot did with it
+    ai_decision: Mapped[str] = mapped_column(String(10), default="")  # empty: the AI gave no answer
+    ai_confidence: Mapped[float | None]
+    state: Mapped[str] = mapped_column(String(10), default="OPEN", index=True)  # OPEN | CLOSED | NO_FILL | NO_DATA
+    r: Mapped[float | None]
+    closed: Mapped[int | None] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(String(40), default="")
+    __table_args__ = (Index("ux_shadow_signal", "symbol", "strategy", "side", "tf", "bar", unique=True),)
+
+
+RETENTION_DAYS = {Liquidation: 3, LiquidationCheck: 90, CandleRow: 120, MarketSnapshot: 14, MarketRegime: 30, SystemEvent: 60, StrategySignal: 180,
                   PerformanceMetric: 400}
 
 

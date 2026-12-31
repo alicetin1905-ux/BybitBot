@@ -139,6 +139,8 @@ class Settings(BaseSettings):
 
     data_dir: str = "data"  # historical candles for research runs
     alert_webhook_url: SecretStr = SecretStr("")
+    ntfy_url: str = "https://ntfy.sh"  # phone notifications; switched on in the dashboard
+    text_language: Literal["nl", "en"] = "nl"  # explanations of the AI and phone notifications
 
     risk: RiskConfig = Field(default_factory=RiskConfig)
     exits: ExitConfig = Field(default_factory=ExitConfig)
@@ -147,6 +149,14 @@ class Settings(BaseSettings):
     @classmethod
     def _strip(cls, v: SecretStr) -> SecretStr:
         return SecretStr(v.get_secret_value().strip())
+
+    @field_validator("ntfy_url")
+    @classmethod
+    def _https(cls, v: str) -> str:
+        u = urlparse(v)
+        if u.scheme != "https" and u.hostname not in LOOPBACK:
+            raise ValueError("NTFY_URL must use https")
+        return v.rstrip("/")
 
     @model_validator(mode="after")
     def _guard_endpoints(self):
