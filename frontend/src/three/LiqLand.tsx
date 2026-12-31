@@ -18,7 +18,7 @@ export function LiqLand({ liq }: { liq: Liq }) {
   const { width, height } = useThree((s) => s.size), wide = width >= 640
   const pad = { left: wide ? 66 : 50, right: wide ? 300 : 74, top: wide ? 78 : 128, bottom: 34 }, aw = Math.max(80, width - pad.left - pad.right), ah = Math.max(80, height - pad.top - pad.bottom)
   const W = (H * aw * 0.94) / ah, BAR = W * 0.15, rows = liq.grid.length, still = useMemo(calm, []), top = useMemo(() => scaleOf(liq.grid), [liq])
-  const wall = useMemo(() => new THREE.PlaneGeometry(W - BAR, H, 200, 220), [W]), X = (r: number) => -W / 2 + ((HOURS - r - 0.5) / HOURS) * (W - BAR) // r hours ago
+  const wall = useMemo(() => new THREE.PlaneGeometry(W - BAR, H, 144, 192), [W]), X = (r: number) => -W / 2 + ((HOURS - r - 0.5) / HOURS) * (W - BAR) // r hours ago
   useEffect(() => () => wall.dispose(), [wall])
 
   // Red channel: amount, green channel: 1 above the price of that hour. The graphics card smooths both between the measured cells.
@@ -26,7 +26,7 @@ export function LiqLand({ liq }: { liq: Liq }) {
     const d = new Uint8Array(HOURS * COLUMNS * 4)
     for (let h = 0; h < rows; h++) for (let c = 0; c < COLUMNS; c++) {
       const g = liq.grid[h], v = (g[c] * 2 + (g[c - 1] ?? g[c]) + (g[c + 1] ?? g[c])) / 4, o = (c * HOURS + (HOURS - rows + h)) * 4
-      d[o] = Math.min(1, v / top / 0.72) * 255; d[o + 1] = liq.low + ((c + 0.5) / COLUMNS) * (liq.high - liq.low) > (liq.path[h] ?? liq.price) ? 255 : 0; d[o + 3] = 255
+      d[o] = Math.min(1, v / top) * 255; d[o + 1] = liq.low + ((c + 0.5) / COLUMNS) * (liq.high - liq.low) > (liq.path[h] ?? liq.price) ? 255 : 0; d[o + 3] = 255
     }
     const t = new THREE.DataTexture(d, HOURS, COLUMNS); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t
   }, [liq])
@@ -70,7 +70,7 @@ export function LiqLand({ liq }: { liq: Liq }) {
             float amount(vec2 u){ float a = texture2D(map, u).r; return a * a; }
             void main(){ vec4 q = texture2D(map, vU); float a = q.r * q.r * rise; vec2 e = vec2(.5 / ${HOURS}., .5 / ${COLUMNS}.);
               float slope = amount(vU - vec2(0., e.y)) - amount(vU + vec2(0., e.y)), light = clamp(1. - slope * 1.6, .55, 1.6);
-              vec3 tint = mix(up, down, smoothstep(.35, .65, q.g)), c = vec3(.0035, .004, .0055) + tint * (q.r * rise * .05 + pow(a, 1.4) * 1.7) * light; c = mix(c, mix(vec3(.75, 1., .8), vec3(1., .85, .7), smoothstep(.35, .65, q.g)), smoothstep(.45, 1., a) * .6);
+              vec3 tint = mix(up, down, smoothstep(.35, .65, q.g)), c = vec3(.0035, .004, .0055) + tint * (q.r * .03 * rise + pow(a, 1.1) * 1.25) * light; c = mix(c, mix(vec3(.62, 1., .72), vec3(1., .78, .6), smoothstep(.35, .65, q.g)), smoothstep(.62, 1., a) * .7);
               gl_FragColor = vec4(c, 1.);
               #include <colorspace_fragment>
             }`} />
@@ -85,7 +85,7 @@ export function LiqLand({ liq }: { liq: Liq }) {
       {marks.map((q) => <Label key={q.price} at={put(W / 2 + shift(wide ? 46 : 36), beside.get(q.price)! - shift(17), 0.2)} top>
         <div className={`num rounded border bg-panel/90 px-1.5 py-0.5 text-center text-[11.5px] leading-[14px] whitespace-nowrap ${q.distance > 0 ? 'border-down/50' : 'border-up/50'}`}><b>{big(q.usdt)}</b><br /><span className={q.distance > 0 ? 'text-down' : 'text-up'}>{spct(q.distance, 1)}</span></div></Label>)}
       {steps.map((p) => <Label key={p} at={put(-W / 2 - shift(wide ? 30 : 23), y(liq, p) - shift(8))}><span className="num text-[11px] text-soft">{fmt(p).replace(/\.0+$/, '')}</span></Label>)}
-      {[72, 48, 24, 0].filter((h) => rows > 1 || !h).map((h) => <Label key={h} at={put(h ? X(h - 0.5) + shift(h === 72 ? 22 : 0) : W / 2 - BAR, -H / 2 - shift(24))}><span className="num text-[11px] whitespace-nowrap text-soft">{h ? `${h}h ago` : 'now'}</span></Label>)}
+      {[72, 48, 24, 0].filter((h) => rows > 1 || !h).map((h) => <Label key={h} at={put(h ? X(h - 0.5) + shift(h === 72 ? (wide ? 22 : 12) : 0) : W / 2 - BAR, -H / 2 - shift(24))}><span className="num text-[11px] whitespace-nowrap text-soft">{!h ? 'now' : wide ? `${h}h ago` : `−${h}h`}</span></Label>)}
     </>
   )
 }

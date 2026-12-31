@@ -19,16 +19,18 @@ import { Guard, Ticker } from './Scene'
 export default function Stage({ snaps, symbol, liq, fallback }: { snaps: Snap[]; symbol: string; liq?: Liq | null; fallback: React.ReactNode }) {
   const { quality, autoLevel } = useStore(), [ok] = useState(hasWebgl), [lost, setLost] = useState(false)
   const level: Level = quality === 'auto' || quality === 'off' ? (software() ? 0 : autoLevel) : LEVEL[quality]
+  // The liquidation map is a light scene that must be read exactly: sharp, and without glow or film colours, which would bleach the bands.
+  const map = liq !== undefined, sharp = map && !software() ? 2.5 : QUALITY[level].dpr
   if (!ok || lost) return <>{fallback}</>
   return (
     <Guard fallback={fallback}>
-      <Canvas className="!absolute inset-0" dpr={Math.min(devicePixelRatio || 1, QUALITY[level].dpr)} frameloop="demand" camera={{ position: EYE, fov: 38, far: 120 }} gl={{ antialias: level > 0 && !software(), powerPreference: 'high-performance' }}
+      <Canvas className="!absolute inset-0" dpr={Math.min(devicePixelRatio || 1, sharp)} frameloop="demand" camera={{ position: EYE, fov: 38, far: 120 }} gl={{ antialias: level > 0 && !software(), powerPreference: 'high-performance' }}
         onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setLost(true) })}>
         <color attach="background" args={[COLORS.bg]} /><fog attach="fog" args={[COLORS.bg, 30, 66]} />
-        <Ticker fps={[12, 30, 60, 60][level]} />{liq === undefined && <View />}
+        <Ticker fps={[12, 30, 60, 60][level]} />{!map && <View />}
         <ambientLight intensity={0.7} /><directionalLight position={[-8, 14, 12]} intensity={1.9} /><directionalLight position={[12, 6, -14]} intensity={1.2} color="#ffcf70" />
-        {liq === undefined ? <><Floor /><Landscape snaps={snaps} symbol={symbol} rows={level ? KEEP : 45} /><Towers symbol={symbol} names={level ? 9 : 6} /></> : liq && <LiqLand key={symbol} liq={liq} />}
-        <Projector />{level > 0 && !software() && <Effects strong={level > 1} />}
+        {!map ? <><Floor /><Landscape snaps={snaps} symbol={symbol} rows={level ? KEEP : 45} /><Towers symbol={symbol} names={level ? 9 : 6} /></> : liq && <LiqLand key={symbol} liq={liq} />}
+        <Projector />{!map && level > 0 && !software() && <Effects strong={level > 1} />}
       </Canvas>
       <LabelLayer />
     </Guard>
