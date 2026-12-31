@@ -46,6 +46,7 @@ from app.exchange.ws import PublicStreams, Stream, private_stream
 from app.execution.broker import BybitBroker, PaperBroker
 from app.execution.manager import Plan, TradeManager
 from app.market.candles import TF_MS, CandleStore, parse_klines
+from app.market.liquidations import Liquidations
 from app.market.liquidity import Book
 from app.market.logos import Logos
 from app.market.universe import Ticker, Universe, fmt
@@ -138,6 +139,8 @@ class Engine:
         self.dirty: set[str] = set()
         self.tasks: dict[str, asyncio.Task] = {}
         self.logos = Logos(s.logo_folder, lambda: self.universe.eligible) if s.coin_logos else None
+        self.liq_view = Liquidations(self.db, BybitRest(s))
+        self.liq_streams: PublicStreams | None = None  # separate connections, for display only
         self.task_errors: dict[str, dict] = {}
         self.ticker_ts = 0.0
         self.started = time.time()
@@ -265,6 +268,9 @@ class Engine:
         self.public = PublicStreams(self.s, self.on_public, self.on_reconnect)
         await self.public.set_bulk([f"kline.1.{x}" for x in self.watch()])
         await self.backfill(self.watch())
+        if self.liq_streams is None:
+            self.liq_streams = PublicStreams(self.s, self.liq_view.on_message, self._nothing)
+        await self.liq_streams.set_bulk([f"allLiquidation.{x}" for x in self.universe.eligible])
         if self.can_trade:
             await self.broker.prepare()
             await self.m.sync()
@@ -279,6 +285,7 @@ class Engine:
                                 ("push", self.push_job, 1), ("retention", self.retention_job, 86_400)):
             self.tasks[name] = asyncio.create_task(self._forever(name, fn, every))
         self.tasks["scan"] = asyncio.create_task(self._scan_loop())
+        self.tasks["liquidations"] = asyncio.create_task(self.liq_view.run())
         if self.logos:
             self.tasks["logos"] = asyncio.create_task(self.logos.run())
         prev = (await self.db.get_config("mode") or {}).get("mode", "STOPPED")
@@ -341,6 +348,9 @@ class Engine:
             elif name in self.task_errors:
                 await asyncio.sleep(2)
 
+    async def _nothing(self) -> None:
+        """A reconnected display stream needs no repair."""
+
     async def stop(self) -> None:
         """Graceful shutdown. Open positions keep their exchange-side stops and targets."""
         for t in [*self.tasks.values(), *self._bg]:
@@ -348,6 +358,13 @@ class Engine:
         await asyncio.gather(*self.tasks.values(), *self._bg, return_exceptions=True)
         if self.public:
             await self.public.close()
+        if self.liq_streams:
+            await self.liq_streams.close()
+        try:
+            await self.liq_view.flush()
+        except Exception:
+            log.exception("liquidations could not be stored")
+        await self.liq_view.rest.close()
         await self._save_paper()
         await self.rest.close()
         await self.db.close()
@@ -415,6 +432,8 @@ class Engine:
         await self.rest.sync_time()
         await self.refresh_universe()
         await self.public.set_bulk([f"kline.1.{x}" for x in self.watch()])
+        if self.liq_streams:
+            await self.liq_streams.set_bulk([f"allLiquidation.{x}" for x in self.universe.eligible])
         new = [x for x in self.watch() if x not in before]
         if new:
             await self.backfill(new)

@@ -7,14 +7,15 @@
 | A real AI model's answers | No API key. The real SDK client was tested against local stub servers |
 | Days of continuous running | Longest unattended stretch was minutes. Memory was about 375 MB |
 | 3D frame rate on a real graphics card, real phones and tablets | Only software rendering and emulated screens here, see below |
+| Liquidation map with Bybit's data | Bybit is blocked here. The simulator's open interest and liquidations are invented. The estimate has not been compared with real liquidations |
 | Open interest in the dashboard | The simulator sends none. The column shows a dash; the calculation has a unit test |
 
 ## Automated tests
 | Suite | Result | Command |
 |---|---|---|
-| Backend | 203 passed | `cd backend && .venv/bin/pytest -q -n 4` |
-| Frontend unit | 27 passed | `cd frontend && npm test` |
-| Browser, panels against backend figures, all sizes | 65 of 65 (68 with a stub AI and a richer history) | `node e2e/panels.cjs <url> <password>` |
+| Backend | 209 passed | `cd backend && .venv/bin/pytest -q -n 4` |
+| Frontend unit | 28 passed | `cd frontend && npm test` |
+| Browser, panels against backend figures, all sizes | 67 of 67 (more with a stub AI and a richer history) | `node e2e/panels.cjs <url> <password>` |
 | Browser, faults | 28 of 28 | `node e2e/faults.cjs <url> <password> <viewer password>` |
 | Browser, trading commands and backend restart | 22 of 22 (last run without the restart) | `node e2e/commands.cjs <url> <password> <pid or 0> <simulator url>` |
 
@@ -26,7 +27,8 @@ crash between intent and result, partial fills, missing stops, rejections and sl
 The browser suites ran against 305 markets on PostgreSQL. Panels and commands also passed through the nginx container with its
 content security policy. The fault suite cuts, silences and corrupts the connection, fails and loses commands, and empties the
 account. The number of command checks depends on whether a position is open: closing one managed position passed in an earlier
-run and was skipped in the last one because none was open. The simulator proves our logic, **not** Bybit's behaviour.
+run and was skipped in another because none was open. For the last run a test-only launcher outside the repository switched off the signal age and price
+drift checks, so that an order existed; the product keeps both. The simulator proves our logic, **not** Bybit's behaviour.
 
 Docker: both images build and the stack starts. Against real Bybit it reported the country block and refused to trade. A
 backup was restored into a second database.

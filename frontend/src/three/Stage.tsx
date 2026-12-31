@@ -6,15 +6,17 @@ import { columns, KEEP, reachOf, SIDE, type Snap } from '../lib/book'
 import { base, big, spct } from '../lib/format'
 import { intro, risen, rising } from '../lib/intro'
 import { live, matches, sets, useStore } from '../lib/store'
+import type { Liq } from '../lib/liq'
 import type { Market } from '../lib/types'
 import { Effects } from './Effects'
+import { LiqLand } from './LiqLand'
 import { Label, LabelLayer, Projector } from './labels'
 import { calm, COLORS, LEVEL, nodeColor, phaseColor, QUALITY, software, type Level } from './layout'
 import { hasWebgl } from '../lib/webgl'
 import { Guard, Ticker } from './Scene'
 
-/** The middle of the dashboard. In front the order book of one market as a landscape, behind it every eligible market as a tower. */
-export default function Stage({ snaps, symbol, fallback }: { snaps: Snap[]; symbol: string; fallback: React.ReactNode }) {
+/** The middle of the dashboard. In front the order book of one market as a landscape, or with `liq` its liquidation map, behind it every eligible market as a tower. */
+export default function Stage({ snaps, symbol, liq, fallback }: { snaps: Snap[]; symbol: string; liq?: Liq | null; fallback: React.ReactNode }) {
   const { quality, autoLevel } = useStore(), [ok] = useState(hasWebgl), [lost, setLost] = useState(false)
   const level: Level = quality === 'auto' || quality === 'off' ? (software() ? 0 : autoLevel) : LEVEL[quality]
   if (!ok || lost) return <>{fallback}</>
@@ -25,7 +27,7 @@ export default function Stage({ snaps, symbol, fallback }: { snaps: Snap[]; symb
         <color attach="background" args={[COLORS.bg]} /><fog attach="fog" args={[COLORS.bg, 30, 66]} />
         <Ticker fps={[12, 30, 60, 60][level]} /><View />
         <ambientLight intensity={0.7} /><directionalLight position={[-8, 14, 12]} intensity={1.9} /><directionalLight position={[12, 6, -14]} intensity={1.2} color="#ffcf70" />
-        <Floor /><Landscape snaps={snaps} symbol={symbol} rows={level ? KEEP : 45} /><Towers symbol={symbol} names={level ? 9 : 6} />
+        <Floor />{liq === undefined ? <Landscape snaps={snaps} symbol={symbol} rows={level ? KEEP : 45} /> : liq && <LiqLand key={symbol} liq={liq} />}<Towers symbol={symbol} names={level ? 9 : 6} />
         <Projector />{level > 0 && !software() && <Effects strong={level > 1} />}
       </Canvas>
       <LabelLayer />

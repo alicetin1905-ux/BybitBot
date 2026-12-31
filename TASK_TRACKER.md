@@ -30,6 +30,6 @@
 | 6 Charts | done, `components/Chart.tsx` |
 | 7 Controls | done, `e2e/commands.cjs` |
 | 8 Socket client | done, `src/lib/socket.test.ts`, `e2e/faults.cjs` |
-| 9 Polish | done, checked at 390 to 2560 px. Second redesign on 31 Dec: Bybit-like colours, order book landscape and market towers in `three/Stage.tsx`, start animation in `components/Intro.tsx`. Coin logos on the globe: `app/market/logos.py`, `three/atlas.ts` |
+| 9 Polish | done, checked at 390 to 2560 px. Second redesign on 31 Dec: Bybit-like colours, order book landscape and market towers in `three/Stage.tsx`, start animation in `components/Intro.tsx`. Coin logos on the globe: `app/market/logos.py`, `three/atlas.ts`. Liquidation map: `app/market/liquidations.py`, `three/LiqLand.tsx` |
 | 10 Tests | done, `docs/TEST_REPORT.md` |
 | 11 Validation | done on the simulator. **Open: real Bybit Demo, a real AI model, a real graphics card** |

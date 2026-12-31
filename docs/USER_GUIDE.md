@@ -30,6 +30,13 @@ can change nothing.
   Every step is a distance from the price, its height the USDT waiting there (square-root scale). The front row is now, the
   ridges behind it are earlier books, about one a second, since you opened this market. Without new data it stands still.
   The list on the right shows the best levels as numbers. Visible orders can be withdrawn at any moment.
+- **Liquidations**: the second button in the same panel. From left to right is the price, with the current price in the middle. From back to
+  front are the last 72 hours; the white line is the price. The higher and lighter the landscape, the more USDT would be liquidated there.
+  The front row is now: green are longs at risk below the price, red are shorts at risk above it. Thin green and red pillars are liquidations
+  that Bybit **really reported** (green: a long, red: a short), only from times when the bot was running.
+  The landscape and the clusters are an **estimate**. No exchange publishes these levels. The bot derives them from the hourly change of open
+  interest over about eight days and assumed leverages (5x to 100x). Real leverage, added margin and older positions are unknown. The bot
+  does not trade on it.
 - **Towers behind it**: every eligible market. Height is 24h turnover, colour as in the table below. A white top is a market
   just analyzed. A beam marks the selected market, open positions and the best setups. Click a tower to open that market.
   Drag to look around, double-click to go back. The frame lights up while the engine works.

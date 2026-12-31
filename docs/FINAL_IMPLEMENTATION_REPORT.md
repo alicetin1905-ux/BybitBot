@@ -10,7 +10,7 @@ The system is built and works end to end against a local simulator of Bybit's AP
 | Phase | Delivered | Accepted by |
 |---|---|---|
 | 1 Architecture | Audit, architecture, risks, plan | Documents |
-| 2 Foundation | Settings, demo guard, logging, 20-table database, login | Tests, migration on PostgreSQL |
+| 2 Foundation | Settings, demo guard, logging, 21-table database, login | Tests, migration on PostgreSQL |
 | 3 Market data | Dynamic universe, candles, streams, order books, repair | Tests; 320 instruments, scan about 1.9 s |
 | 4 Quant | Causal indicators, 12 regimes, 5 strategies, 0-100 score | Tests that future data never changes a value |
 | 5 AI | 6 analysts, decision agent, trade review | Tests with stubs, **no real model** |
@@ -25,7 +25,7 @@ The system is built and works end to end against a local simulator of Bybit's AP
 - 1H candles by default: on shorter ones costs eat the result.
 - Pullback and reversal strategies are off by default because they did worst in tests.
 - Without AI, only setups scoring at least 70 are traded (62 with AI).
-- No Redis: one process does not need it. Liquidation and open-interest data are shown only when Bybit supplies them.
+- No Redis: one process does not need it. Liquidation and open-interest data are shown only when Bybit supplies them. The liquidation map's levels are an estimate and are labelled as such.
 - Lists such as "top opportunities" come from the latest scan; nothing is hard-coded.
 
 ## Suggested next steps

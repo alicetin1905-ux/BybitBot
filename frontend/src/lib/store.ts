@@ -28,6 +28,7 @@ interface State {
   view: View
   days: number // reporting period, 0 = everything
   quality: Quality
+  stage: 'book' | 'liq' // what the middle of the dashboard shows
   autoLevel: 0 | 1 | 2 | 3 // 3D level chosen by the frame rate while quality is automatic
   select: (s: string | null) => void
   set: (p: Partial<State>) => void
@@ -40,6 +41,7 @@ export const useStore = create<State>()((set) => ({
   user: null, authChecked: false, conn: 'connecting', link: null, status: null, markets: new Map(), version: 0, setups: [], positions: [],
   account: {}, events: [], selected: null, filter: 'all', query: '', group: false, favorites: saved('cc-favorites', []), view: 'command', autoLevel: 1,
   days: saved('cc-days', 7), quality: saved('cc-quality', phone ? 'low' : 'auto') as Quality,
+  stage: saved<'book' | 'liq'>('cc-stage', 'book'),
   select: (selected) => set({ selected }),
   set: (p) => set(p),
 }))
@@ -48,6 +50,7 @@ if (typeof localStorage !== 'undefined') {
   useStore.subscribe((s, o) => { // preferences only, never account data
     if (s.favorites !== o.favorites) localStorage.setItem('cc-favorites', JSON.stringify(s.favorites))
     if (s.days !== o.days) localStorage.setItem('cc-days', JSON.stringify(s.days))
+    if (s.stage !== o.stage) localStorage.setItem('cc-stage', JSON.stringify(s.stage))
     if (s.quality !== o.quality) localStorage.setItem('cc-quality', JSON.stringify(s.quality))
   })
 }

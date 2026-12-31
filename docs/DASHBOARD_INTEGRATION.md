@@ -95,6 +95,17 @@ the book of a market somebody looks at, for 60 seconds after the last request an
 never changes a decision (`test_watching_a_book_never_feeds_decisions`). A book older than 15 seconds is not sent.
 Bloom, tone mapping and edge smoothing come from the `postprocessing` package and run from Medium quality on a graphics card.
 
+## 5c. Liquidation map
+`GET /market/{symbol}/liquidations` from `backend/app/market/liquidations.py`, drawn by `three/LiqLand.tsx`. Two sources that are never mixed:
+- **Estimated**: 200 hourly candles and open interest values. A rise in open interest is one new long and one new short per contract, spread over
+  the range of that hour and over `LEVERAGE`, with `MAINTENANCE` as margin. Levels disappear when the price reaches them; other closing shrinks
+  all levels alike. Cached for two minutes. Without a day of open interest there is no estimate, and the panel says so.
+- **Recorded**: the `allLiquidation` stream of all eligible markets, on its own connections, stored for 3 days in the table `liquidations`.
+
+Both use a separate REST client and separate sockets, so a failure never counts for the API error kill switch, and the liquidation figures the AI
+receives (`Engine.liqs`) are unchanged. `test_route_and_that_trading_never_sees_it` checks this. The leverage shares are an assumption and have
+not been compared with real liquidations.
+
 ## 6. What is deliberately not shown
 
 - The AI confidence is the model's own statement after rule-based discounts. It is not calibrated, and the panel says so.

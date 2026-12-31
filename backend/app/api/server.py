@@ -444,6 +444,16 @@ async def book(symbol: str, e: Engine = Depends(ready)):
     return {"symbol": symbol, "ts": b.ts, "bids": sorted(b.bids.items(), reverse=True)[:50], "asks": sorted(b.asks.items())[:50]}
 
 
+@api.get("/market/{symbol}/liquidations")
+async def liquidations(symbol: str, e: Engine = Depends(ready)):
+    """Estimated liquidation levels over time and the liquidations Bybit reported while the bot ran. For display only."""
+    known(symbol, e)
+    t = e.tickers.get(symbol)
+    if t is None or t.last <= 0:
+        raise HTTPException(404, "no price for this market")
+    return await e.liq_view.view(symbol, t.last, t.oi)
+
+
 def indicators(r: np.ndarray) -> dict:
     """The same functions the strategies use, so the chart cannot disagree with the engine."""
     t, _, h, lo, c, v = r[:, :6].T

@@ -306,6 +306,15 @@ def create(sim: Sim) -> FastAPI:
         a = sim.markets[symbol].klines(interval, sim.now(), start, end, limit)
         return ok({"list": [[str(int(r[0])), *(f"{x:.10g}" for x in r[1:])] for r in a[::-1]]})
 
+    @app.get("/v5/market/open-interest")
+    async def oi(symbol: str, intervalTime: str = "1h", limit: int = 50):
+        """Synthetic: rises and falls with the traded volume."""
+        a = sim.markets[symbol].klines("60", sim.now(), None, None, limit)
+        base = a[:, 5].mean() * 20
+        v = base * (1 + 0.25 * np.sin(np.arange(len(a)) / 9) + 0.1 * np.cumsum(np.sign(a[:, 4] - a[:, 1])) / np.sqrt(len(a)))
+        return ok({"symbol": symbol, "category": "linear", "nextPageCursor": "",
+                   "list": [{"openInterest": f"{x:.4f}", "timestamp": str(int(t))} for t, x in zip(a[:, 0], v, strict=True)][::-1]})
+
     @app.get("/v5/market/orderbook")
     async def ob(symbol: str):
         return ok(book_json(sim, sim.markets[symbol]))
@@ -477,6 +486,11 @@ def create(sim: Sim) -> FastAPI:
                                  "low": str(r[3]), "close": str(r[4]), "volume": str(r[5]), "turnover": str(r[6]), "confirm": c}]})
                     elif kind == "tickers":
                         await ws.send_json({"topic": tp, "type": "snapshot", "ts": now, "data": ticker_json(sim, m, now)})
+                    elif kind == "allLiquidation" and np.random.random() < 0.05:  # synthetic, more often than on the exchange
+                        p = sim.quote(m.symbol)[0]
+                        await ws.send_json({"topic": tp, "type": "snapshot", "ts": now, "data": [
+                            {"T": now, "s": m.symbol, "S": str(np.random.choice(["Buy", "Sell"])), "p": f"{p * (1 + np.random.normal() * .002):.10g}",
+                             "v": f"{np.random.lognormal(9, 1.3) / p:.6g}"}]})
                     elif kind == "orderbook":
                         await ws.send_json({"topic": tp, "type": "snapshot", "ts": now, "data": book_json(sim, m)})
                 await asyncio.sleep(1)

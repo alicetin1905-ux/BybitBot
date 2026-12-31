@@ -272,7 +272,16 @@ class PerformanceMetric(TsMixin, Base):
     data: Mapped[dict[str, Any]]
 
 
-RETENTION_DAYS = {CandleRow: 120, MarketSnapshot: 14, MarketRegime: 30, SystemEvent: 60, StrategySignal: 180,
+class Liquidation(TsMixin, Base):
+    """Reported by the exchange while the bot was running. For display only."""
+    __tablename__ = "liquidations"
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(5))  # of the liquidated position
+    price: Mapped[float]
+    usdt: Mapped[float]
+
+
+RETENTION_DAYS = {Liquidation: 3, CandleRow: 120, MarketSnapshot: 14, MarketRegime: 30, SystemEvent: 60, StrategySignal: 180,
                   PerformanceMetric: 400}
 
 

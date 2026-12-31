@@ -24,8 +24,8 @@ export const total = (l: [number, number][]) => l.reduce((a, [p, q]) => a + p * 
 export const reachOf = (h: Snap[]) => { const r = h.slice(-20).map((x) => x.reach).sort((a, b) => a - b); return r[Math.floor(r.length / 2)] ?? 0 }
 
 /** The book of one market with its recent past. The past starts when the market is opened; nothing is filled in. */
-export function useBook(symbol: string) {
-  const { data, error } = usePoll<Book>(`/market/${symbol}/book`, 1000), [h, set] = useState<{ symbol: string; snaps: Snap[] }>({ symbol, snaps: [] })
+export function useBook(symbol: string, on = true) {
+  const { data, error } = usePoll<Book>(on ? `/market/${symbol}/book` : null, 1000), [h, set] = useState<{ symbol: string; snaps: Snap[] }>({ symbol, snaps: [] })
   useEffect(() => {
     if (!data || data.symbol !== symbol) return
     const s = snap(data)

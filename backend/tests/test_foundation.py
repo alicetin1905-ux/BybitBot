@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import time
 
 import httpx
@@ -155,3 +156,27 @@ async def test_business_error_surfaces(make_settings):
     with pytest.raises(BybitError) as e:
         await rest.post("/v5/order/create", symbol="X")
     assert e.value.code == 110007
+
+
+def test_migrations_build_the_tables_the_code_uses(tmp_path):
+    """A table without a migration works in the other tests, which create all tables directly, but not in a real installation."""
+    import sqlite3
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from app.db import Base
+    env = {k: v for k, v in os.environ.items()} | {"DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path}/m.db"}
+    root = Path(__file__).resolve().parent.parent
+
+    def run(target):
+        subprocess.run([sys.executable, "-m", "alembic", "upgrade", target], cwd=root, env=env, check=True, capture_output=True)
+    run("0001")
+    with sqlite3.connect(tmp_path / "m.db") as c:
+        c.execute("insert into system_config(key, value, updated_at) values ('mode', '{}', '2026-01-01')")
+    run("head")
+    with sqlite3.connect(tmp_path / "m.db") as c:
+        have = {t: {r[1] for r in c.execute(f"pragma table_info({t})")} for (t,) in c.execute("select name from sqlite_master where type='table'")}
+        assert c.execute("select key from system_config").fetchall() == [("mode",)]  # existing data stays
+    for name, table in Base.metadata.tables.items():
+        assert have.get(name) == {x.name for x in table.columns}, name

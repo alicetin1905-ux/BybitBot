@@ -3,34 +3,67 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 import { Coin } from '../art/Art'
 import { reachOf, total, useBook, columns, SIDE, type Snap } from '../lib/book'
 import { base, big, num, pct, price, spct, tone, when, words } from '../lib/format'
+import { useLiq, type Cluster, type Liq } from '../lib/liq'
 import { isRisky, matches, sets, useMarket, useStore, type Filter } from '../lib/store'
 import { hasWebgl } from '../lib/webgl'
 import { EquityChart } from './Chart'
 import { AGENTS, agentState, conditions, useFocus } from './Intelligence'
 import { usePerf } from './Kpis'
 import { Gauge, limitRows, useRisk } from './Risk'
-import { Empty, Period, Section, SideTag, usePoll } from './ui'
+import { Empty, Period, Section, Seg, SideTag, usePoll } from './ui'
 
 type P = { style?: React.CSSProperties }
 const Stage = lazy(() => import('../three/Stage'))
 const PhaseLine = lazy(() => import('../three/Scene').then((m) => ({ default: m.PhaseLine })))
 const Open = ({ view, name }: { view: 'universe' | 'ai' | 'risk' | 'performance'; name: string }) => { const set = useStore((s) => s.set); return <button aria-label={`Open ${name}`} data-tip={`Open ${name}`} onClick={() => set({ view })} className="p-1 shrink-0 text-soft hover:text-gold"><Maximize2 size={13} /></button> }
 
-/** The live order book of the market in focus: as a landscape, and as numbers beside it. */
+/** The middle of the dashboard: the live order book of the market in focus, or its liquidation map. In 3D, and as numbers beside it. */
 export function CoreStage({ style }: P) {
-  const { quality, set } = useStore(), symbol = useMarket(), book = useBook(symbol), sim = useStore((s) => s.status?.simulator), off = quality === 'off', [gl] = useState(hasWebgl)
-  const flat = <FlatDepth snap={book.now} note={off ? 'The 3D view is off. Every figure and control is available without it.' : 'The 3D view is not available on this device. Trading is unaffected.'} />
+  const { quality, stage, set } = useStore(), symbol = useMarket(), map = stage === 'liq', book = useBook(symbol, !map), liq = useLiq(symbol, map), sim = useStore((s) => s.status?.simulator), off = quality === 'off', [gl] = useState(hasWebgl)
+  const note = off ? 'The 3D view is off. Every figure and control is available without it.' : 'The 3D view is not available on this device. Trading is unaffected.'
+  const flat = map ? <FlatLiq liq={liq.data} note={note} /> : <FlatDepth snap={book.now} note={note} />, day = liq.data?.day
   return (
-    <section aria-label="Order book" style={style} className="surface min-h-[400px] overflow-hidden xl:min-h-0">
-      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>{off || !gl ? flat : <Stage snaps={book.snaps} symbol={symbol} fallback={flat} />}</Suspense>
-      <div className="pointer-events-none absolute top-0 left-0 z-20 bg-[linear-gradient(100deg,rgb(5_6_7/.95)_65%,transparent)] py-2 pr-10 pl-3">
-        <h2 className="text-[14px]">{base(symbol)} order book</h2>
-        <p className={`text-[12px] ${book.fresh ? 'text-soft' : 'text-warn'}`}>{book.error || (book.fresh ? `${sim ? 'Simulator' : 'Bybit'}, live. Newest in front, earlier ones behind it` : book.now ? 'No fresh book. The last one is shown.' : 'Waiting for the order book')}</p>
+    <section aria-label={map ? 'Liquidation map' : 'Order book'} style={style} className="surface min-h-[400px] overflow-hidden xl:min-h-0">
+      <Suspense fallback={<Empty>Loading the 3D view…</Empty>}>{off || !gl ? flat : <Stage snaps={book.snaps} symbol={symbol} liq={map ? liq.data : undefined} fallback={flat} />}</Suspense>
+      <div className="pointer-events-none absolute top-0 left-0 z-20 max-w-[min(100%,34rem)] bg-[linear-gradient(100deg,rgb(5_6_7/.95)_65%,transparent)] py-2 pr-10 pl-3">
+        <h2 className="text-[14px]">{base(symbol)} {map ? 'liquidation map' : 'order book'}</h2>
+        {map ? <p className={`text-[12px] ${liq.error || liq.data?.problem ? 'text-warn' : 'text-soft'}`}>{liq.error || (!liq.data ? 'Calculating…' : liq.data.problem ? `${liq.data.problem}. No estimate.` : `Estimate${sim ? ', simulator' : ''}. No exchange publishes these levels`)}{day && <span className="block text-soft md:hidden">Reported, 24h: longs {big(day.LONG)}, shorts {big(day.SHORT)}</span>}</p>
+          : <p className={`text-[12px] ${book.fresh ? 'text-soft' : 'text-warn'}`}>{book.error || (book.fresh ? `${sim ? 'Simulator' : 'Bybit'}, live. Newest in front, earlier ones behind it` : book.now ? 'No fresh book. The last one is shown.' : 'Waiting for the order book')}</p>}
+        <div className="pointer-events-auto mt-1.5 w-fit"><Seg label="Middle of the dashboard" value={stage} onChange={(v) => set({ stage: v })} items={[['book', 'Order book'], ['liq', 'Liquidations']]} /></div>
       </div>
-      <Ladder snap={book.now} symbol={symbol} />
+      {map ? <LiqList liq={liq.data} /> : <Ladder snap={book.now} symbol={symbol} />}
       <div className="pointer-events-none absolute bottom-1.5 left-3"><Suspense><PhaseLine /></Suspense></div>
       {off && <button onClick={() => set({ quality: 'auto' })} className="absolute bottom-3 left-1/2 -translate-x-1/2 chip bg-panel hover:text-ink"><Orbit size={13} className="mr-1.5 inline" />Turn on the 3D view</button>}
     </section>
+  )
+}
+
+/** The figures behind the map. Estimated and reported stand apart, because only the second is a fact. */
+function LiqList({ liq: l }: { liq: Liq | null }) {
+  if (!l) return null
+  const by = (a: Cluster[]) => [...a].sort((p, q) => q.price - p.price)
+  const row = (q: Cluster, c: string) => <div key={q.price} className="flex justify-between gap-2 px-2 leading-[19px]"><span className={c}>{price(q.price)}</span><span className="text-dim">{spct(q.distance, 1)}</span><span className="w-12 text-right text-soft">{big(q.usdt)}</span></div>
+  const lev = Object.entries(l.assumed.leverage).map(([k, v]) => `${k}x ${Math.round(v * 100)}%`).join(', '), big1 = l.day.largest
+  return (
+    <div aria-label="Liquidation figures" className="glass num absolute top-2 right-2 w-[196px] rounded-lg py-1.5 text-[12px] max-md:hidden">
+      <div tabIndex={0} data-tip={`From ${l.history_h} hours of open interest. Assumed for new positions: ${lev}. Real leverage, added margin and older positions are unknown.`} className="flex justify-between px-2 pb-0.5 text-[11px] text-dim"><span className="underline decoration-dotted underline-offset-2">Estimated clusters</span><span>USDT</span></div>
+      {by(l.clusters.SHORT).map((q) => row(q, 'text-down'))}
+      <div className="my-0.5 flex items-baseline justify-between border-y border-line px-2 py-0.5"><b className="text-[15px] font-semibold">{price(l.price)}</b><span className="text-[11px] text-dim">price</span></div>
+      {by(l.clusters.LONG).map((q) => row(q, 'text-up'))}
+      <div tabIndex={0} data-tip="Liquidations the exchange reported while the bot was running. The pillars in the map show them for up to 72 hours. Green: a long was liquidated. Red: a short." className="mt-1.5 border-t border-line px-2 pt-1.5 text-[11px] text-dim"><span className="underline decoration-dotted underline-offset-2">Reported, 24h</span></div>
+      <div className="flex justify-between px-2 leading-[19px]"><span className="text-up">Longs</span><span>{big(l.day.LONG)}</span></div>
+      <div className="flex justify-between px-2 leading-[19px]"><span className="text-down">Shorts</span><span>{big(l.day.SHORT)}</span></div>
+      <div className="flex justify-between px-2 leading-[19px] text-soft"><span>Largest</span><span>{big1 ? `${big(big1.usdt)} at ${price(big1.price)}` : 'none yet'}</span></div>
+    </div>
+  )
+}
+function FlatLiq({ liq: l, note }: { liq: Liq | null; note: string }) {
+  const c = l?.grid.at(-1), max = c ? Math.max(1, ...c) : 1
+  return (
+    <div className="absolute inset-0 flex flex-col justify-end px-3 pt-24 pb-14 md:pr-52">
+      <p className="mb-auto pt-1 text-center text-soft">{note}</p>
+      {l && c && <svg role="img" aria-label="Estimated liquidation levels by price" viewBox={`0 0 ${c.length} 40`} preserveAspectRatio="none" className="h-1/2 w-full">{c.map((v, i) => { const h = Math.sqrt(v / max) * 38; return <rect key={i} x={i + 0.12} width=".76" y={40 - h} height={h} fill={l.low + ((i + 0.5) / c.length) * (l.high - l.low) < l.price ? 'var(--color-up)' : 'var(--color-down)'} /> })}</svg>}
+    </div>
   )
 }
 

@@ -1,3 +1,4 @@
+import { across, high, rowOf, scaleOf } from './liq'
 import { assign, plate } from '../three/atlas'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { blocked, ACTIONS } from '../components/Controls'
@@ -131,5 +132,15 @@ describe('logo atlas', () => {
   it('puts light behind dark logos only', () => {
     const px = (v: number, a = 255) => new Uint8ClampedArray([v, v, v, a, 0, 0, 0, 0])
     expect(plate(px(10))).toBe('#e8eaee'); expect(plate(px(200))).toBe('#1c1e24'); expect(plate(px(10, 0))).toBe('#1c1e24')
+  })
+})
+
+describe('liquidation map', () => {
+  it('places prices, hours and heights', () => {
+    const l = { low: 90, high: 110, hours: [0, 36e5, 72e5] }
+    expect(across(l, 100)).toBe(0.5); expect(across(l, 111)).toBeNull(); expect(across(l, 89)).toBeNull()
+    expect(rowOf(l, 72e5)).toBe(0); expect(rowOf(l, 0)).toBe(2); expect(rowOf(l, -36e5)).toBeNull(); expect(rowOf(l, 108e5)).toBe(0)
+    expect(high(4, 16)).toBe(0.5); expect(high(-1, 16)).toBe(0); expect(scaleOf([])).toBe(1)
+    const g = [Array.from({ length: 1000 }, (_, i) => i + 1), [1e9]]; expect(scaleOf(g)).toBeLessThan(1001)
   })
 })
