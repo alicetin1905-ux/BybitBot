@@ -18,6 +18,16 @@ Do not work around a block. Also check that perpetuals are offered for your acco
 
 Database migrations run at every start.
 
+## On a Mac without Docker
+After `uv sync` in `backend`, `npm ci` in `frontend` and a filled in `backend/.env`:
+```bash
+bash scripts/mac-service.sh install    # also after an update; further: status, start, stop, uninstall
+```
+Two login items (`~/Library/LaunchAgents/local.btcimpulse.*.plist`) start the bot and the built dashboard at sign-in and after a
+crash. The dashboard is at http://localhost:5173, logs are in `~/Library/Logs/BtcImpulse`. The bot runs with `AUTO_RESUME=true`
+whatever `.env` says, so trading continues if it was running and no protection was active. The items hold no keys. The Mac is
+kept from idle sleep; it must stay signed in.
+
 ## Remote access
 The dashboard listens on 127.0.0.1 only. Either use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 server`, with
 `COOKIE_SECURE=false`) or a TLS proxy with `COOKIE_SECURE=true`. Caddy example:

@@ -15,7 +15,7 @@ from app.logs import setup_logging
 
 def secrets_of(s: Settings) -> list[str]:
     names = ("bybit_api_key", "bybit_api_secret", "anthropic_api_key", "dashboard_password", "viewer_password", "session_secret",
-             "alert_webhook_url")
+             "alert_webhook_url", "claude_code_oauth_token")
     return [v for n in names if (v := getattr(s, n).get_secret_value())]
 
 

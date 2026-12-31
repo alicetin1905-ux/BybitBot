@@ -402,6 +402,20 @@ async def test_startup_retries_while_exchange_is_down(world, monkeypatch):
         await w.__aexit__()
 
 
+async def test_auto_resume_continues_only_what_was_running(world):
+    async with world(trading_mode="paper", bybit_api_key="", bybit_api_secret="", auto_resume=True) as w:
+        await w.login()
+        assert (await w.c.post("/system/start")).json()["ok"]
+        await w.down()
+        await w.up()
+        assert w.e.mode == "RUNNING"
+        await w.login()
+        assert (await w.c.post("/system/stop")).json()["ok"]
+        await w.down()
+        await w.up()
+        assert w.e.mode == "STOPPED"
+
+
 async def test_paper_mode_trades_without_account_and_survives_restart(world):
     async with world(trading_mode="paper", bybit_api_key="", bybit_api_secret="") as w:
         await w.login()
