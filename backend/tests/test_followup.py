@@ -190,6 +190,9 @@ async def test_notifications_say_what_matters_without_amounts(phone):
     assert "zelf vrijgeven" in got[2][2]["message"] and got[2][2]["priority"] == 5 and "doel 3" in got[1][2]["message"]
     assert "24.56" not in json.dumps(got) and "12.5" not in json.dumps(got)
     got.clear()
+    await n.event("kill", {"switch": "emergency", "active": True}, "warning")  # this one closes positions, the others do not
+    assert "alle posities te sluiten" in got[0][2]["message"] and "houden hun stop" not in got[0][2]["message"]
+    got.clear()
     for st in ("timeout", "ok", "timeout", "budget", "timeout"):
         await n.event("ai_decision", {"status": st}, "warning")
     assert not got

@@ -7,6 +7,7 @@ import { risen } from '../lib/intro'
 import { across, COLUMNS, HOURS, rowOf, scaleOf, ticks, type Liq } from '../lib/liq'
 import { Label } from './labels'
 import { bind, calm, COLORS } from './layout'
+import { tr } from '../lib/i18n'
 
 const H = 7, RELIEF = 1.15, DOTS = 40, FOV = 30
 const UP = new THREE.Color(COLORS.up), DOWN = new THREE.Color(COLORS.down)
@@ -85,7 +86,7 @@ export function LiqLand({ liq }: { liq: Liq }) {
       {marks.map((q) => <Label key={q.price} at={put(W / 2 + shift(wide ? 46 : 36), beside.get(q.price)! - shift(17), 0.2)} top>
         <div className={`num rounded border bg-panel/90 px-1.5 py-0.5 text-center text-[11.5px] leading-[14px] whitespace-nowrap ${q.distance > 0 ? 'border-down/50' : 'border-up/50'}`}><b>{big(q.usdt)}</b><br /><span className={q.distance > 0 ? 'text-down' : 'text-up'}>{spct(q.distance, 1)}</span></div></Label>)}
       {steps.map((p) => <Label key={p} at={put(-W / 2 - shift(wide ? 30 : 23), y(liq, p) - shift(8))}><span className="num text-[11px] text-soft">{fmt(p).replace(/\.0+$/, '')}</span></Label>)}
-      {[72, 48, 24, 0].filter((h) => rows > 1 || !h).map((h) => <Label key={h} at={put(h ? X(h - 0.5) + shift(h === 72 ? (wide ? 22 : 12) : 0) : W / 2 - BAR, -H / 2 - shift(24))}><span className="num text-[11px] whitespace-nowrap text-soft">{!h ? 'now' : wide ? `${h}h ago` : `−${h}h`}</span></Label>)}
+      {[72, 48, 24, 0].filter((h) => rows > 1 || !h).map((h) => <Label key={h} at={put(h ? X(h - 0.5) + shift(h === 72 ? (wide ? 22 : 12) : 0) : W / 2 - BAR, -H / 2 - shift(24))}><span className="num text-[11px] whitespace-nowrap text-soft">{!h ? tr('now') : wide ? tr('{0}h ago', h) : tr('−{0}h', h)}</span></Label>)}
     </>
   )
 }

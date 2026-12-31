@@ -1,4 +1,6 @@
 import { usePoll } from '../components/ui'
+import { pct } from './format'
+import { tr } from './i18n'
 
 export type Side = 'LONG' | 'SHORT'
 export interface Cluster { price: number; distance: number; usdt: number }
@@ -10,6 +12,14 @@ export interface Liq {
   recorded: { hour: number; column: number; side: Side; usdt: number }[]
   day: { LONG: number; SHORT: number; count: number; largest: { side: Side; price: number; usdt: number; ts: number } | null }
   recording_since: number
+  check: { verdict: 'early' | 'better' | 'chance' | 'worse'; hours: number; enough: number; score: number | null; low: number | null; high: number | null }
+}
+/** How far the estimate can be trusted, measured against what really happened. */
+export function trust(c: Liq['check']): { text: string; tip: string; good: boolean } {
+  const tip = c.score == null ? '' : tr('Score {0}, probably between {1} and {2}. 50% is chance, 100% is perfect. Compared over {3} hours, only at prices the market really visited.', pct(c.score, 0), pct(c.low, 0), pct(c.high, 0), c.hours)
+  if (c.verdict === 'early') return { good: false, tip: tip || tr('The bot compares the map with liquidations that really happened. No conclusion before {0} hours are compared.', c.enough), text: tr('Check: {0} of {1} hours', c.hours, c.enough) }
+  if (c.verdict === 'better') return { good: true, tip, text: tr('Check: better than chance') }
+  return { good: false, tip, text: tr('Check: not better than chance') }
 }
 export const COLUMNS = 96
 export const HOURS = 72

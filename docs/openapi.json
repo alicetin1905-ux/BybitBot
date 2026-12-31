@@ -407,6 +407,56 @@
     }
    }
   },
+  "/notifications": {
+   "get": {
+    "summary": "Notifications",
+    "description": "The topic lets anyone read along, so a viewer does not get it.",
+    "operationId": "notifications_notifications_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications/on": {
+   "post": {
+    "summary": "Notifications On",
+    "description": "Switches on and sends a test message; `error` says why that one failed.",
+    "operationId": "notifications_on_notifications_on_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications/off": {
+   "post": {
+    "summary": "Notifications Off",
+    "operationId": "notifications_off_notifications_off_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
   "/account/summary": {
    "get": {
     "summary": "Account",
@@ -718,6 +768,23 @@
     }
    }
   },
+  "/market/logos": {
+   "get": {
+    "summary": "Logos",
+    "description": "Coin logos as data URLs, for display only. `complete` is false while they are still being fetched.",
+    "operationId": "logos_market_logos_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
   "/market/scanner": {
    "get": {
     "summary": "Scanner",
@@ -807,6 +874,82 @@
    "get": {
     "summary": "Market",
     "operationId": "market_market__symbol__get",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Symbol"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/market/{symbol}/book": {
+   "get": {
+    "summary": "Book",
+    "description": "Visible order book for display: up to 50 levels a side as [price, quantity]. Null until a fresh one has arrived.",
+    "operationId": "book_market__symbol__book_get",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Symbol"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/market/{symbol}/liquidations": {
+   "get": {
+    "summary": "Liquidations",
+    "description": "Estimated liquidation levels over time and the liquidations Bybit reported while the bot ran. For display only.",
+    "operationId": "liquidations_market__symbol__liquidations_get",
     "parameters": [
      {
       "name": "symbol",
@@ -976,6 +1119,23 @@
    "get": {
     "summary": "Agents",
     "operationId": "agents_ai_agents_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/ai/scorecard": {
+   "get": {
+    "summary": "Scorecard",
+    "description": "What became of the signals, traded or not. Results are in R and simulated with the rules of the backtest.",
+    "operationId": "scorecard_ai_scorecard_get",
     "responses": {
      "200": {
       "description": "Successful Response",

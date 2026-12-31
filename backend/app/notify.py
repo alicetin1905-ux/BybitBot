@@ -28,6 +28,7 @@ NL = {
     "opened": "Nieuwe trade: {coin} {side}", "opened_t": "Ingestapt op {price}. Omgeving: {env}.",
     "closed": "{coin} {side} gesloten: {r}R", "closed_t": "Reden: {why}. Omgeving: {env}.",
     "kill": "Veiligheidsstop: {what}", "kill_t": "De bot opent geen nieuwe trades. Open posities houden hun stop.",
+    "flat_t": "De bot opent geen nieuwe trades en probeert alle posities te sluiten. Kijk in het dashboard of dat gelukt is.",
     "manual": " Dit moet je zelf vrijgeven in het dashboard.",
     "free": "Handel weer vrij", "free_t": "Er is geen veiligheidsstop meer actief.",
     "risk": "Risico: controleer de bot", "risk_t": "Er is een ernstig risico gemeld. Kijk in het dashboard bij Risico.",
@@ -41,6 +42,7 @@ EN = {
     "opened": "New trade: {coin} {side}", "opened_t": "Entered at {price}. Environment: {env}.",
     "closed": "{coin} {side} closed: {r}R", "closed_t": "Reason: {why}. Environment: {env}.",
     "kill": "Safety stop: {what}", "kill_t": "The bot opens no new trades. Open positions keep their stop.",
+    "flat_t": "The bot opens no new trades and tries to close every position. See the dashboard for the result.",
     "manual": " You have to release this yourself in the dashboard.",
     "free": "Trading unblocked", "free_t": "No safety stop is active any more.",
     "risk": "Risk: check the bot", "risk_t": "A serious risk was reported. See Risk in the dashboard.",
@@ -142,7 +144,7 @@ class Notifier:
                     t["closed_t"].format(why=WHY_NL.get(why, why) if nl else why, env=self.s.environment), 3, "moneybag" if d["r"] > 0 else "small_red_triangle_down")
         if kind == "kill" and d.get("active"):
             k = str(d["switch"])
-            return f"kill:{k}", t["kill"].format(what=KILL_NL.get(k, k) if nl else k.replace("_", " ")), t["kill_t"] + (t["manual"] if KINDS.get(k) else ""), 5, "octagonal_sign"
+            return f"kill:{k}", t["kill"].format(what=KILL_NL.get(k, k) if nl else k.replace("_", " ")), t["flat_t" if k == "emergency" else "kill_t"] + (t["manual"] if KINDS.get(k) else ""), 5, "octagonal_sign"
         if kind == "trading_unblocked":
             return "kill:free", t["free"], t["free_t"], 3, "white_check_mark"
         if kind == "risk" and d.get("severity") == "critical":

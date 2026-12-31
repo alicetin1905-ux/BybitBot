@@ -1,3 +1,4 @@
+import { lang, say, tr } from './i18n'
 export const TF: Record<string, string> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '240': '4H', D: '1D' }
 const none = '–'
 type N = number | null | undefined
@@ -24,13 +25,15 @@ export function big(x: N): string {
 export function dur(s: N): string {
   if (s == null) return none
   const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24)
-  return d ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : m ? `${m}m` : `${Math.floor(s)}s`
+  const u = lang === 'nl' ? 'u' : 'h'
+  return d ? `${d}d ${h % 24}${u}` : h ? `${h}${u} ${m % 60}m` : m ? `${m}m` : `${Math.floor(s)}s`
 }
+export const LOCALE = lang === 'nl' ? 'nl-BE' : 'en-GB'
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB')
 export const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  new Date(iso).toLocaleString(LOCALE, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 export const base = (s: string) => s.replace(/USDT$/, '')
-export const words = (s: string) => s.replace(/_/g, ' ')
+export const words = (s: string) => say(s.replace(/_/g, ' '))
 export const tone = (x: N) => (x == null || x === 0 ? 'text-soft' : x > 0 ? 'text-up' : 'text-down')
-const ORDER: Record<string, string> = { SUBMITTING: 'sending', SUBMITTED: 'sent', New: 'open', PartiallyFilled: 'partly filled', PartiallyFilledCanceled: 'partly filled, rest cancelled', NotFound: 'not on record at the exchange', UNKNOWN: 'outcome unknown' }
-export const orderStatus = (s: string) => ORDER[s] ?? s.toLowerCase()
+const ORDER: Record<string, string> = { SUBMITTING: 'sending', SUBMITTED: 'sent', New: 'open', PartiallyFilled: 'partly filled', PartiallyFilledCanceled: 'partly filled, rest cancelled', NotFound: tr('not on record at the exchange'), UNKNOWN: 'outcome unknown' }
+export const orderStatus = (s: string) => say(ORDER[s] ?? s.toLowerCase())

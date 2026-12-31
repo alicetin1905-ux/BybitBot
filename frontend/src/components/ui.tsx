@@ -2,6 +2,7 @@ import { X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../lib/api'
 import { useStore } from '../lib/store'
+import { say, tr } from '../lib/i18n'
 
 /** Polls a read endpoint. Keeps the last good data and reports the error next to it. */
 export function usePoll<T>(path: string | null, ms = 0) {
@@ -44,10 +45,10 @@ export function Seg<T extends string | number>({ value, onChange, items, label }
     </div>
   )
 }
-export const PERIODS: [number, string][] = [[1, '24h'], [7, '7d'], [30, '30d'], [90, '90d'], [0, 'All']]
+export const PERIODS: [number, string][] = [[1, tr('24h')], [7, '7d'], [30, '30d'], [90, '90d'], [0, tr('All')]]
 export function Period() {
   const { days, set } = useStore()
-  return <Seg label="Period" value={days} onChange={(v) => set({ days: v })} items={PERIODS} />
+  return <Seg label={tr('Period')} value={days} onChange={(v) => set({ days: v })} items={PERIODS} />
 }
 
 /** One explanation bubble for the whole page: any element with data-tip gets it on hover and on focus. */
@@ -115,7 +116,7 @@ export function Modal({ title, onClose, children, wide, locked }: { title: React
       className={`surface solid m-auto max-h-[88vh] overflow-auto p-0 text-ink backdrop:bg-black/70 ${wide ? 'w-[min(60rem,95vw)]' : 'w-[min(28rem,93vw)]'}`}>
       <div className="p-5">
         <div className="mb-3 flex items-start justify-between gap-3"><h2 id="dlg" className="text-base">{title}</h2>
-          <button disabled={locked} aria-label="Close dialog" onClick={onClose} className="text-soft hover:text-ink disabled:opacity-40"><X size={18} /></button></div>
+          <button disabled={locked} aria-label={tr('Close dialog')} onClick={onClose} className="text-soft hover:text-ink disabled:opacity-40"><X size={18} /></button></div>
         {children}
       </div>
     </dialog>
@@ -123,10 +124,10 @@ export function Modal({ title, onClose, children, wide, locked }: { title: React
 }
 export const Empty = ({ children }: { children: ReactNode }) => <p className="py-3 text-center text-soft">{children}</p>
 export function State({ s, children, empty }: { s: { error: string; loading: boolean; data: unknown }; children: ReactNode; empty?: string }) {
-  if (s.loading) return <Empty>Loading…</Empty>
-  if (!s.data) return <p role="alert" className="py-3 text-center text-warn">{s.error || 'No data'}</p>
+  if (s.loading) return <Empty>{tr('Loading…')}</Empty>
+  if (!s.data) return <p role="alert" className="py-3 text-center text-warn">{s.error || tr('No data')}</p>
   if (empty) return <Empty>{empty}</Empty>
-  return <>{s.error && <p role="alert" className="mb-2 text-[11px] text-warn">Showing older data. {s.error}</p>}{children}</>
+  return <>{s.error && <p role="alert" className="mb-2 text-[11px] text-warn">{tr('Showing older data.')} {s.error}</p>}{children}</>
 }
 export function KV({ rows }: { rows: [string, ReactNode][] }) {
   return <dl className="num grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-soft">{k}</dt><dd className="text-right">{v}</dd></div>)}</dl>
@@ -134,7 +135,7 @@ export function KV({ rows }: { rows: [string, ReactNode][] }) {
 export function SideTag({ side }: { side: string | null | undefined }) {
   if (!side) return <span className="text-dim">–</span>
   const c = side === 'LONG' ? 'text-up' : side === 'SHORT' ? 'text-down' : 'text-soft'
-  return <span className={`${c} font-medium whitespace-nowrap`}>{side === 'LONG' ? '▲ ' : side === 'SHORT' ? '▼ ' : ''}{side.replace('_', ' ')}</span>
+  return <span className={`${c} font-medium whitespace-nowrap`}>{side === 'LONG' ? '▲ ' : side === 'SHORT' ? '▼ ' : ''}{side === 'LONG' || side === 'SHORT' ? side : say(side.replace('_', ' ')).toUpperCase()}</span>
 }
 /** Share of a limit that is in use. Amber from 70%, red from 100%, always with the numbers beside it. */
 export function Meter({ label, value, max, text, plain }: { label: string; value: number; max: number; text: string; plain?: boolean }) {

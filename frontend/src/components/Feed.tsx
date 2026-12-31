@@ -4,18 +4,19 @@ import { base, words } from '../lib/format'
 import { useStore } from '../lib/store'
 import type { Ev } from '../lib/types'
 import { Empty, Section } from './ui'
+import { say, tr } from '../lib/i18n'
 
 const LABEL: Record<string, string> = {
-  scan_started: 'Scanner started', scan_analysed: 'Instruments analyzed', scan: 'Scan finished', opportunity: 'Opportunity found', ai_started: 'AI analysis started', ai_decision: 'AI decision', order_submitted: 'Order submitted',
-  order_confirmed: 'Order confirmed', order_filled: 'Order filled', order_rejected: 'Order rejected', order_unknown: 'Order outcome unknown', entry_failed: 'Entry failed', stop_moved: 'Stop updated', target_hit: 'Take profit hit',
-  position_closed: 'Position closed', trading_halted: 'Trading halted', trading_unblocked: 'Trading unblocked', stream_reconnected: 'Stream reconnected', control: 'Control', security: 'Security', system: 'System', universe: 'Universe', risk: 'Risk event',
+  scan_started: tr('Scanner started'), scan_analysed: tr('Instruments analyzed'), scan: tr('Scan finished'), opportunity: tr('Opportunity found'), ai_started: tr('AI analysis started'), ai_decision: tr('AI decision'), order_submitted: tr('Order submitted'),
+  order_confirmed: tr('Order confirmed'), order_filled: tr('Order filled'), order_rejected: tr('Order rejected'), order_unknown: tr('Order outcome unknown'), entry_failed: tr('Entry failed'), stop_moved: tr('Stop updated'), target_hit: tr('Take profit hit'),
+  position_closed: tr('Position closed'), trading_halted: tr('Trading halted'), trading_unblocked: tr('Trading unblocked'), stream_reconnected: tr('Stream reconnected'), control: tr('Control'), security: tr('Security'), system: tr('System'), universe: tr('Universe'), risk: tr('Risk event'),
 }
 export function label(e: Ev): string {
-  if (e.kind === 'risk_check') return e.data.passed ? 'Risk check passed' : 'Risk check failed'
+  if (e.kind === 'risk_check') return e.data.passed ? tr('Risk check passed') : tr('Risk check failed')
   if (e.kind === 'kill') {
-    if (e.data.switch === 'daily_loss' && e.data.active) return 'Daily limit reached'
-    if (e.data.switch === 'api_errors' && !e.data.active) return 'API recovered'
-    return e.data.active ? 'Kill switch on' : 'Kill switch off'
+    if (e.data.switch === 'daily_loss' && e.data.active) return tr('Daily limit reached')
+    if (e.data.switch === 'api_errors' && !e.data.active) return tr('API recovered')
+    return e.data.active ? tr('Kill switch on') : tr('Kill switch off')
   }
   return LABEL[e.kind] ?? words(e.kind)
 }
@@ -32,12 +33,12 @@ export function Feed({ style, className, limit = 120 }: { style?: React.CSSPrope
   const events = useStore((s) => s.events), [g, setG] = useState('all')
   const list = useMemo(() => events.filter(GROUP[g]).slice(-limit).reverse(), [events, g, limit])
   return (
-    <Section title="Live activity" icon={Terminal} style={style} className={className} body="" right={
-      <select aria-label="Filter activity" value={g} onChange={(e) => setG(e.target.value)} className="field !py-0.5 text-[11px]">{[['all', 'Everything'], ['trading', 'Trading'], ['scanner', 'Scanner and AI'], ['risk', 'Risk and system']].map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}>
-      {!list.length ? <Empty>No events yet</Empty> : <ol className="p-1.5 text-[11.5px]">{list.map((e) => (
-        <li key={e.id} data-event={e.id} data-tip={`${e.level === 'info' ? 'Information' : e.level === 'warning' ? 'Warning' : 'Error'}, ${new Date(e.ts * 1000).toLocaleString('en-GB')}\nEvent ${e.id}`} className="feed-in grid grid-cols-[3.9rem_1fr] gap-x-2 rounded px-1.5 py-1 hover:bg-raised">
+    <Section title={tr('Live activity')} icon={Terminal} style={style} className={className} body="" right={
+      <select aria-label={tr('Filter activity')} value={g} onChange={(e) => setG(e.target.value)} className="field !py-0.5 text-[11px]">{[['all', tr('Everything')], ['trading', tr('Trading')], ['scanner', tr('Scanner and AI')], ['risk', tr('Risk and system')]].map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}>
+      {!list.length ? <Empty>{tr('No events yet')}</Empty> : <ol className="p-1.5 text-[11.5px]">{list.map((e) => (
+        <li key={e.id} data-event={e.id} data-tip={tr('{0}, {1}\nEvent {2}', e.level === 'info' ? tr('Information') : e.level === 'warning' ? tr('Warning') : tr('Error'), new Date(e.ts * 1000).toLocaleString('en-GB'), e.id)} className="feed-in grid grid-cols-[3.9rem_1fr] gap-x-2 rounded px-1.5 py-1 hover:bg-raised">
           <time className="num text-dim">{new Date(e.ts * 1000).toLocaleTimeString('en-GB')}</time>
-          <div className="min-w-0"><span className={`font-medium ${colour(e)}`}>{label(e)}</span>{e.data.symbol && <span className="ml-1.5 text-ink">{base(e.data.symbol)}</span>}<div className="break-words text-soft">{e.message}</div></div>
+          <div className="min-w-0"><span className={`font-medium ${colour(e)}`}>{label(e)}</span>{e.data.symbol && <span className="ml-1.5 text-ink">{base(e.data.symbol)}</span>}<div className="break-words text-soft">{say(e.message)}</div></div>
         </li>))}</ol>}
     </Section>
   )

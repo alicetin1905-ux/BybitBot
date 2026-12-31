@@ -8,6 +8,7 @@ exports.run = (body) => (async () => {
   const browser = async (gl = true) => { const b = await chromium.launch({ args: gl ? GL : NOGL }); open.push(b); return b }
   const page = async (b, o = {}) => {
     const p = await (await b.newContext({ viewport: { width: 1600, height: 950 }, ...o })).newPage()
+    await p.addInitScript(() => { if (!localStorage.getItem('lang')) localStorage.setItem('lang', 'en') }) // the checks look for the English texts
     p.setDefaultTimeout(12000); p.on('pageerror', (e) => errors.push(e.message)); return p
   }
   const login = async (p, user = 'admin', pw = password) => {

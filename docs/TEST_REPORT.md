@@ -7,15 +7,17 @@
 | A real AI model's answers | No API key. The real SDK client was tested against local stub servers |
 | Days of continuous running | Longest unattended stretch was minutes. Memory was about 375 MB |
 | 3D frame rate on a real graphics card, real phones and tablets | Only software rendering and emulated screens here, see below |
-| Liquidation map with Bybit's data | Bybit is blocked here. The simulator's open interest and liquidations are invented. The estimate has not been compared with real liquidations |
+| Liquidation map with Bybit's data | Bybit is blocked here. The simulator's open interest and liquidations are invented. The bot compares the estimate with real liquidations by itself and shows a verdict after 48 hours |
+| A message arriving on a real iPhone | Tested up to a local ntfy 2.41.0 server: delivery, replacement and withdrawal of the silence alarm |
+| The AI report with real decisions | Needs 30 finished declined signals. The calculation is tested with constructed candles |
 | Open interest in the dashboard | The simulator sends none. The column shows a dash; the calculation has a unit test |
 
 ## Automated tests
 | Suite | Result | Command |
 |---|---|---|
-| Backend | 209 passed | `cd backend && .venv/bin/pytest -q -n 4` |
-| Frontend unit | 28 passed | `cd frontend && npm test` |
-| Browser, panels against backend figures, all sizes | 70 of 70 (more with a stub AI and a richer history) | `node e2e/panels.cjs <url> <password>` |
+| Backend | 219 passed | `cd backend && .venv/bin/pytest -q -n 4` |
+| Frontend unit | 34 passed | `cd frontend && npm test` |
+| Browser, panels against backend figures, all sizes | 64 of 64 and 11 of 11 for screen sizes | `node e2e/panels.cjs <url> <password>` |
 | Browser, faults | 28 of 28 | `node e2e/faults.cjs <url> <password> <viewer password>` |
 | Browser, trading commands and backend restart | 22 of 22 (last run without the restart) | `node e2e/commands.cjs <url> <password> <pid or 0> <simulator url>` |
 
@@ -24,11 +26,11 @@ AI rejection and failure, all controls, restart with open position, exchange and
 unverified account, daily loss and drawdown, paper mode, hundreds of markets. The execution tests cover lost responses,
 crash between intent and result, partial fills, missing stops, rejections and slippage.
 
-The browser suites ran against 305 markets on PostgreSQL. Panels and commands also passed through the nginx container with its
+The browser suites use the English texts and check the switch to Dutch. Earlier they ran against 305 markets on PostgreSQL. Panels and commands also passed through the nginx container with its
 content security policy. The fault suite cuts, silences and corrupts the connection, fails and loses commands, and empties the
 account. The number of command checks depends on whether a position is open: closing one managed position passed in an earlier
 run and was skipped in another because none was open. For the last run a test-only launcher outside the repository switched off the signal age and price
-drift checks, so that an order existed; the product keeps both. The simulator proves our logic, **not** Bybit's behaviour.
+drift checks and widened the stop limit, so that an order existed; the product keeps both. The simulator proves our logic, **not** Bybit's behaviour.
 
 Docker: both images build and the stack starts. Against real Bybit it reported the country block and refused to trade. A
 backup was restored into a second database.

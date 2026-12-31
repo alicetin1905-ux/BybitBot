@@ -14,6 +14,7 @@ import { Effects } from './Effects'
 import { LabelLayer, Projector } from './labels'
 import { Portfolio } from './Portfolio'
 import { nodeAt, Universe } from './Universe'
+import { say, tr } from '../lib/i18n'
 
 type View = Layout | 'portfolio'
 
@@ -27,9 +28,9 @@ export class Guard extends Component<{ children: ReactNode; fallback: ReactNode 
 export default function Scene({ compact }: { compact?: boolean }) {
   const [ok] = useState(hasWebgl)
   const [lost, setLost] = useState(false)
-  const no = <div className="grid h-full min-h-40 place-items-center p-6 text-center text-soft">The 3D view is not available on this device. Trading is unaffected, and the Markets view shows the same data.</div>
+  const no = <div className="grid h-full min-h-40 place-items-center p-6 text-center text-soft">{tr('The 3D view is not available on this device. Trading is unaffected, and the Markets view shows the same data.')}</div>
   if (!ok) return no
-  if (lost) return <div className="grid h-full min-h-40 place-items-center"><button className="chip !py-2" onClick={() => setLost(false)}>The graphics context was lost. Reload the 3D view</button></div>
+  if (lost) return <div className="grid h-full min-h-40 place-items-center"><button className="chip !py-2" onClick={() => setLost(false)}>{tr('The graphics context was lost. Reload the 3D view')}</button></div>
   return <Guard fallback={no}><View compact={compact} onLost={() => setLost(true)} /></Guard>
 }
 
@@ -67,20 +68,20 @@ function View({ onLost, compact }: { onLost: () => void; compact?: boolean }) {
 
       {!compact && <><Phase view={view} />
       <div className="absolute top-2 right-2 z-10 flex max-w-[60%] flex-wrap justify-end gap-1.5 text-[11px]">
-        <Seg value={view} onChange={setView} label="3D view" items={[['globe', 'Globe'], ['factors', 'Factors'], ['portfolio', 'Portfolio']]} />
-        {view === 'globe' && <button aria-pressed={group} onClick={() => set({ group: !group })} className={`glass rounded px-2 py-1 max-sm:hidden ${group ? 'text-info' : 'text-soft'}`}>Groups</button>}
-        <button aria-pressed={legend} onClick={() => setLegend(!legend)} className="glass rounded px-2 py-1 text-soft hover:text-ink">Legend</button>
-        <button onClick={() => { useStore.getState().select(null); void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }} className="glass rounded px-2 py-1 text-soft hover:text-ink max-sm:hidden">Reset view</button>
+        <Seg value={view} onChange={setView} label={tr('3D view')} items={[['globe', tr('Globe')], ['factors', tr('Factors')], ['portfolio', tr('Portfolio')]]} />
+        {view === 'globe' && <button aria-pressed={group} onClick={() => set({ group: !group })} className={`glass rounded px-2 py-1 max-sm:hidden ${group ? 'text-info' : 'text-soft'}`}>{tr('Groups')}</button>}
+        <button aria-pressed={legend} onClick={() => setLegend(!legend)} className="glass rounded px-2 py-1 text-soft hover:text-ink">{tr('Legend')}</button>
+        <button onClick={() => { useStore.getState().select(null); void cam.current?.setLookAt(...HOME[view], 0, view === 'globe' ? -2.6 : 0, 0, true) }} className="glass rounded px-2 py-1 text-soft hover:text-ink max-sm:hidden">{tr('Reset view')}</button>
       </div>
       {legend && <Legend view={view} />}
       <Selected />
       {view !== 'portfolio' && <div className="absolute bottom-2 left-2 z-10 max-w-[70%] max-sm:bottom-11 max-sm:max-w-none">
-        <Seg value={filter} onChange={(v) => set({ filter: v as Filter })} label="Highlight" items={[['all', 'All'], ['top', 'Top'], ['long', 'Longs'], ['short', 'Shorts'], ['positions', 'Positions'], ['risk', 'Risk']]} />
+        <Seg value={filter} onChange={(v) => set({ filter: v as Filter })} label={tr('Highlight')} items={[['all', tr('All')], ['top', tr('Top')], ['long', tr('Longs')], ['short', tr('Shorts')], ['positions', tr('Positions')], ['risk', tr('Risk')]]} />
       </div>}
       <label className="absolute right-2 bottom-2 z-10 flex items-center gap-2 text-[11px] text-dim">
         <span className="num rounded bg-panel/80 px-1" ref={fps} />
-        <select aria-label="3D quality" value={quality} onChange={(e) => set({ quality: e.target.value as Quality })} className="glass rounded-md px-1.5 py-1 text-soft">
-          {[['auto', 'Automatic quality'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['off', '3D off']].map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        <select aria-label={tr('3D quality')} value={quality} onChange={(e) => set({ quality: e.target.value as Quality })} className="glass rounded-md px-1.5 py-1 text-soft">
+          {[['auto', tr('Automatic quality')], ['low', tr('Low')], ['medium', tr('Medium')], ['high', tr('High')], ['ultra', tr('Ultra')], ['off', tr('3D off')]].map(([k, t]) => <option key={k} value={k}>{t}</option>)}
         </select>
       </label></>}
     </div>
@@ -94,8 +95,8 @@ export function PhaseLine() {
   const st = useStore((s) => s.status)
   if (!st) return null
   const p = st.progress, now = Object.keys(st.ai.active)[0]
-  return <div className="pointer-events-none"><div className="flex items-center gap-2 text-[14px] font-semibold tracking-wide"><span className="size-2.5 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{st.phase}</span>{st.phase_symbol && <span className="text-gold">{base(st.phase_symbol)}</span>}</div>
-    <div className="num text-[12.5px] text-soft">{p.running ? `${p.analysed} of ${p.total} markets analyzed` : now ? `AI is judging ${base(now)}` : st.btc.regime ? `BTC: ${st.btc.regime.toLowerCase()}` : 'Waiting for the first scan'}</div></div>
+  return <div className="pointer-events-none"><div className="flex items-center gap-2 text-[14px] font-semibold tracking-wide"><span className="size-2.5 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{say(st.phase).toUpperCase()}</span>{st.phase_symbol && <span className="text-gold">{base(st.phase_symbol)}</span>}</div>
+    <div className="num text-[12.5px] text-soft">{p.running ? tr('{0} of {1} markets analyzed', p.analysed, p.total) : now ? tr('AI is judging {0}', base(now)) : st.btc.regime ? `BTC: ${say(st.btc.regime).toLowerCase()}` : tr('Waiting for the first scan')}</div></div>
 }
 
 function Phase({ view }: { view: View }) {
@@ -105,9 +106,9 @@ function Phase({ view }: { view: View }) {
   const p = st.progress, now = Object.keys(st.ai.active)[0]
   return (
     <div className="pointer-events-none absolute top-2 left-3 z-10 max-w-[42%] text-[11px]">
-      <h2 className="flex items-center gap-2 text-[15px]"><span className="size-2 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{st.phase}</span>{st.phase_symbol && <span className="text-soft">{base(st.phase_symbol)}</span>}</h2>
-      <div className="num mt-0.5 text-soft">{p.running ? `${p.analysed} of ${p.total} markets analyzed` : now ? `AI is judging ${base(now)}` : st.btc.regime ? `BTC: ${st.btc.regime}` : 'Waiting for the first scan'}</div>
-      {view === 'globe' && <div className="mt-0.5 text-dim max-sm:hidden">{grouped ? 'Neighbours belong to one correlation group' : 'Visual market universe. Positions carry no meaning yet.'}</div>}
+      <h2 className="flex items-center gap-2 text-[15px]"><span className="size-2 rounded-full" style={{ background: phaseColor(st.phase) }} /><span data-phase>{say(st.phase).toUpperCase()}</span>{st.phase_symbol && <span className="text-soft">{base(st.phase_symbol)}</span>}</h2>
+      <div className="num mt-0.5 text-soft">{p.running ? tr('{0} of {1} markets analyzed', p.analysed, p.total) : now ? tr('AI is judging {0}', base(now)) : st.btc.regime ? `BTC: ${say(st.btc.regime)}` : tr('Waiting for the first scan')}</div>
+      {view === 'globe' && <div className="mt-0.5 text-dim max-sm:hidden">{grouped ? tr('Neighbours belong to one correlation group') : tr('Visual market universe. Positions carry no meaning yet.')}</div>}
     </div>
   )
 }
@@ -120,12 +121,12 @@ function Selected() {
   if (!m) return null
   const s = setups.find((x) => x.symbol === m.symbol), held = positions.find((p) => p.symbol === m.symbol), busy = !!status?.ai.active[m.symbol]
   return (
-    <aside aria-label={`${base(m.symbol)} details`} className="glass absolute top-20 left-3 z-10 w-56 rounded-lg p-2.5 text-[11.5px]">
-      <div className="mb-1.5 flex items-center justify-between"><h3 className="text-[14px]">{base(m.symbol)}</h3><button aria-label="Clear selection" onClick={() => select(null)} className="text-soft hover:text-ink"><X size={14} /></button></div>
-      <KV rows={[['Price', price(m.price)], ['24h', <span key="c" className={tone(m.change)}>{spct(m.change)}</span>], ['Volume', `${big(m.turnover)} USDT`], ['Momentum', m.roc10_atr == null ? '–' : `${num(m.roc10_atr)} ATR`], ['Volatility', m.atr_pct == null ? '–' : `${num(m.atr_pct)}%`], ['Rel. strength', m.rs_rank == null ? '–' : `${Math.round(m.rs_rank * 100)} of 100`],
-        ['Score', num(m.score, 0)], ['Signal', s ? <span key="s"><SideTag side={s.side} /></span> : 'none'], ['Regime', <span key="r" className="font-sans">{m.regime ?? '–'}</span>]]} />
-      <p className="mt-1.5 text-soft">{held ? `Position open. ${held.management}` : busy ? 'The AI is considering a trade now.' : s ? `Status: ${s.status}` : 'The AI is not considering a trade here.'}</p>
-      <button onClick={() => set({ view: 'markets' })} className="mt-1.5 text-info hover:underline">Full analysis</button>
+    <aside aria-label={tr('{0} details', base(m.symbol))} className="glass absolute top-20 left-3 z-10 w-56 rounded-lg p-2.5 text-[11.5px]">
+      <div className="mb-1.5 flex items-center justify-between"><h3 className="text-[14px]">{base(m.symbol)}</h3><button aria-label={tr('Clear selection')} onClick={() => select(null)} className="text-soft hover:text-ink"><X size={14} /></button></div>
+      <KV rows={[[tr('Price'), price(m.price)], ['24h', <span key="c" className={tone(m.change)}>{spct(m.change)}</span>], [tr('Volume'), `${big(m.turnover)} USDT`], [tr('Momentum'), m.roc10_atr == null ? '–' : `${num(m.roc10_atr)} ATR`], [tr('Volatility'), m.atr_pct == null ? '–' : `${num(m.atr_pct)}%`], [tr('Rel. strength'), m.rs_rank == null ? '–' : `${Math.round(m.rs_rank * 100)} / 100`],
+        [tr('Score'), num(m.score, 0)], [tr('Signal'), s ? <span key="s"><SideTag side={s.side} /></span> : tr('none')], [tr('Regime'), <span key="r" className="font-sans">{(say(m.regime) || '–')}</span>]]} />
+      <p className="mt-1.5 text-soft">{held ? tr('Position open. {0}', say(held.management)) : busy ? tr('The AI is considering a trade now.') : s ? tr('Status: {0}', say(s.status)) : tr('The AI is not considering a trade here.')}</p>
+      <button onClick={() => set({ view: 'markets' })} className="mt-1.5 text-info hover:underline">{tr('Full analysis')}</button>
     </aside>
   )
 }
@@ -134,12 +135,12 @@ function Legend({ view }: { view: View }) {
   const row = (c: string, t: string) => <li key={t} className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: c }} />{t}</li>
   return (
     <div className="glass absolute top-11 right-2 z-20 w-64 rounded-lg p-3 text-[11px] text-soft">
-      {view === 'portfolio' ? <p>Column height is position size relative to equity. The disc is margin. Links show the correlation of hourly returns, amber from 0.70.</p> : <>
-        <p className="mb-2">Each disc is a market with its logo, or its ticker when there is no logo. The ring shows its state:</p>
-        <ul className="space-y-1">{row(COLORS.gold, 'One of the best three setups')}{row(COLORS.up, 'Bullish trend, or long position')}{row(COLORS.down, 'Bearish trend, or short position')}{row(COLORS.neutral, 'Neutral')}{row(COLORS.warn, 'Elevated risk: unstable, very volatile or no data')}{row(COLORS.ai, 'The AI is analyzing it')}</ul>
-        <p className="mt-2">Size is 24h turnover. {view === 'globe' ? 'Height above the globe is the setup score. Each sector is one correlation group, and markets further north move more with BTC.' : 'Left to right is volatility, height is momentum, front to back is relative strength.'}</p>
-        <p className="mt-2">A white flash is a market just analyzed. The light band runs during a scan. Lines from the centre lead to top setups and positions. Moving lights are orders and opportunities. The slow rotation is decoration.</p>
-        <p className="mt-2">Logos: CoinGecko.</p>
+      {view === 'portfolio' ? <p>{tr('Column height is position size relative to equity. The disc is margin. Links show the correlation of hourly returns, amber from 0.70.')}</p> : <>
+        <p className="mb-2">{tr('Each disc is a market with its logo, or its ticker when there is no logo. The ring shows its state:')}</p>
+        <ul className="space-y-1">{row(COLORS.gold, tr('One of the best three setups'))}{row(COLORS.up, tr('Bullish trend, or long position'))}{row(COLORS.down, tr('Bearish trend, or short position'))}{row(COLORS.neutral, tr('Neutral'))}{row(COLORS.warn, tr('Elevated risk: unstable, very volatile or no data'))}{row(COLORS.ai, tr('The AI is analyzing it'))}</ul>
+        <p className="mt-2">{tr('Size is 24h turnover.')} {view === 'globe' ? tr('Height above the globe is the setup score. Each sector is one correlation group, and markets further north move more with BTC.') : tr('Left to right is volatility, height is momentum, front to back is relative strength.')}</p>
+        <p className="mt-2">{tr('A white flash is a market just analyzed. The light band runs during a scan. Lines from the centre lead to top setups and positions. Moving lights are orders and opportunities. The slow rotation is decoration.')}</p>
+        <p className="mt-2">{tr('Logos: CoinGecko.')}</p>
       </>}
     </div>
   )

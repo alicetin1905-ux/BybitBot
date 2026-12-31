@@ -14,6 +14,7 @@ import { Label, LabelLayer, Projector } from './labels'
 import { bind, calm, COLORS, LEVEL, nodeColor, phaseColor, QUALITY, software, type Level } from './layout'
 import { hasWebgl } from '../lib/webgl'
 import { Guard, Ticker } from './Scene'
+import { tr } from '../lib/i18n'
 
 /** The middle of the dashboard. In front the order book of one market as a landscape, behind it every eligible market as a tower. With `liq` only its liquidation map. */
 export default function Stage({ snaps, symbol, liq, fallback }: { snaps: Snap[]; symbol: string; liq?: Liq | null; fallback: React.ReactNode }) {
@@ -129,7 +130,7 @@ function Landscape({ snaps, symbol, rows }: { snaps: Snap[]; symbol: string; row
     for (let i = 0; i < n; i++) { heights[i] += (goal[i] - heights[i]) * k; const v = Math.max(0.004, heights[i] * HIGH * risen(now, Math.abs(i - SIDE + 0.5) * 14, 700)); m.makeScale((W / n) * 0.7, v, 0.32).setPosition(x(i), v / 2, FRONT); b.setMatrixAt(i, m) }
     b.instanceMatrix.needsUpdate = true
   })
-  const reach = snaps.length ? reachOf(snaps) : 0, bps = `${(reach * 1e4).toFixed(reach < 0.001 ? 1 : 0)} bps`
+  const reach = snaps.length ? reachOf(snaps) : 0, bps = tr('{0} bps', (reach * 1e4).toFixed(reach < 0.001 ? 1 : 0))
   const tag = (t: string, c: string) => <div className="num rounded bg-panel/85 px-1.5 py-0.5 text-[11.5px] whitespace-nowrap" style={{ color: c }}>{t}</div>
   const [l, r] = useMemo(() => [new THREE.Vector3(-W * 0.2, -0.4, FRONT + 0.4), new THREE.Vector3(W * 0.2, -0.4, FRONT + 0.4)], [])
   return (
@@ -140,7 +141,7 @@ function Landscape({ snaps, symbol, rows }: { snaps: Snap[]; symbol: string; row
         <lineSegments geometry={lines} frustumCulled={false} raycast={() => null}><lineBasicMaterial vertexColors toneMapped={false} /></lineSegments>
       </group>
       <mesh position={[0, 0.02, FRONT - 8.6]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[0.07, 18.4]} /><meshBasicMaterial color={COLORS.gold} toneMapped={false} /></mesh>
-      {reach > 0 && <><Label at={() => l} top>{tag(`Bids, ${bps} below`, COLORS.up)}</Label><Label at={() => r} top>{tag(`Asks, ${bps} above`, COLORS.down)}</Label></>}
+      {reach > 0 && <><Label at={() => l} top>{tag(tr('Bids, {0} below', bps), COLORS.up)}</Label><Label at={() => r} top>{tag(tr('Asks, {0} above', bps), COLORS.down)}</Label></>}
     </>
   )
 }
@@ -184,7 +185,7 @@ function Towers({ symbol, names }: { symbol: string; names: number }) {
   })
   const named = useMemo(() => [...new Set([symbol, ...held.map((p) => p.symbol), ...x.top, ...order.slice(0, names)])].filter((k) => place.has(k)).slice(0, names + 4), [order, held, x, symbol])
   const say = hover && place.has(hover) ? hover : null
-  const label = (k: string, big_?: boolean) => { const m = markets.get(k); return <div className={`num rounded px-1.5 py-0.5 text-center text-[11.5px] leading-[14px] whitespace-nowrap ${big_ || k === symbol ? 'border border-info/60 bg-panel' : 'bg-bg/70'}`}><b className={k === symbol ? 'text-gold' : ''}>{base(k)}</b> <span className={(m?.change ?? 0) >= 0 ? 'text-up' : 'text-down'}>{spct(m?.change, 1)}</span>{big_ && <div className="text-soft">{big(m?.turnover)} USDT, 24h</div>}</div> }
+  const label = (k: string, big_?: boolean) => { const m = markets.get(k); return <div className={`num rounded px-1.5 py-0.5 text-center text-[11.5px] leading-[14px] whitespace-nowrap ${big_ || k === symbol ? 'border border-info/60 bg-panel' : 'bg-bg/70'}`}><b className={k === symbol ? 'text-gold' : ''}>{base(k)}</b> <span className={(m?.change ?? 0) >= 0 ? 'text-up' : 'text-down'}>{spct(m?.change, 1)}</span>{big_ && <div className="text-soft">{big(m?.turnover)} {tr('USDT, 24h')}</div>}</div> }
   const anchor = (k: string) => () => { const p = place.get(k), m = markets.get(k); return p && m ? tip.set(p.x, tall(m) + 0.35, p.z) : null }
   return (
     <>

@@ -26,6 +26,8 @@ This was a self-review, not an external penetration test.
 
 ## Known limits
 - One password per role, no second factor. Keep the dashboard behind TLS, better behind a VPN or SSH tunnel.
+- Phone messages pass through the public ntfy server. The random topic (over 100 bits) is the only protection: anyone who has it can read along and
+  post fake messages. Messages carry coin, side, price and result in R, never amounts, balances or keys. Viewers do not get the topic.
 - A signed-out session is remembered in memory only. After a backend restart a stolen, signed-out cookie would work again
   until it expires (12 hours). Changing `SESSION_SECRET` ends all sessions at once.
 - Behind the proxy the login lock applies to everybody at once.

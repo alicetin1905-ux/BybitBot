@@ -84,7 +84,7 @@ Motion with meaning: a flash is an analysed market, a sweep is a running scan, a
 `GET /market/logos` (login required, ETag) returns `{complete, logos: {symbol: data URL}}` from `backend/app/market/logos.py`. A logo is looked up
 by the CoinGecko project of the Bybit contract, never by ticker, because many projects share one. Only PNG, JPEG, GIF and WebP up to 100 kB from
 CoinGecko's image hosts are accepted; SVG is refused. The list is renewed daily, pictures are cached in `LOGO_FOLDER`. Nothing here reaches scoring,
-risk or orders, and any failure leaves the tickers in place. The browser draws all logos in one texture (`src/three/atlas.ts`). The logos
+risk or orders, and any failure leaves the tickers in place. The browser draws all logos in one texture (`src/three/atlas.ts`); lists use the same pictures (`src/lib/logos.ts`). The logos
 belong to their owners and are not part of this repository.
 
 ## 5b. Order book landscape
@@ -103,8 +103,26 @@ Bloom, tone mapping and edge smoothing come from the `postprocessing` package an
 - **Recorded**: the `allLiquidation` stream of all eligible markets, on its own connections, stored for 3 days in the table `liquidations`.
 
 Both use a separate REST client and separate sockets, so a failure never counts for the API error kill switch, and the liquidation figures the AI
-receives (`Engine.liqs`) are unchanged. `test_route_and_that_trading_never_sees_it` checks this. The leverage shares are an assumption and have
-not been compared with real liquidations.
+receives (`Engine.liqs`) are unchanged. `test_route_and_that_trading_never_sees_it` checks this. The leverage shares are an assumption.
+
+Every full hour the map as it was at the start of that hour is compared with the liquidations reported during it, only at prices the market
+visited (table `liquidation_checks`). A score of 0.5 is chance. The response carries `check` with a verdict: `early` below 48 hours, then `better`,
+`chance` or `worse`, depending on whether the 95% interval leaves out 0.5. Hours count as observations, not markets, because markets move together.
+
+## 5d. Was the AI right?
+`backend/app/shadow.py` follows every signal on paper, traded or not, with the exit rules and costs of the backtest and the candles the engine
+already has. Results are in R in the table `shadow_trades`. `GET /ai/scorecard` groups them by what the AI decided and draws no conclusion below 30
+finished signals. Decisions never read this table.
+
+## 5e. Phone messages
+`backend/app/notify.py` publishes to ntfy (`NTFY_URL`). Off until an operator switches it on in Settings. Each heartbeat replaces a message
+that is scheduled 40 minutes ahead; if the bot or the computer stops, nobody replaces it and ntfy delivers it. A failure here never
+reaches the kill switches or the error counters.
+
+## 5f. Language
+`src/lib/i18n.ts`: `tr()` for texts of the interface, `say()` for texts of the engine. English is the source and the key, the Dutch is in
+`src/lib/nl.ts`. A unit test fails when a translation is missing. Dutch is the default, English is a choice in Settings. `TEXT_LANGUAGE` sets the
+language of AI explanations and phone messages; it changes the wording only, never the judgement.
 
 ## 6. What is deliberately not shown
 

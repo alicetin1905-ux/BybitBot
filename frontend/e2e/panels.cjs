@@ -94,6 +94,13 @@ run(async ({ url, password, check, browser, page, login, tab, seen, api, until, 
     await p.click('button:text-is("Review")'); check('trade review has a historical chart and fills', await seen(p, 'How it ended') && await until(() => p.locator('dialog [aria-label*="candlestick"] canvas').count())); await p.waitForTimeout(1500); await shot('trade')
     check('trade chart loads without error', !(await p.locator('dialog [role=alert]').count())); await p.keyboard.press('Escape')
   }
+  await tab(p, 'AI'); const card = await api(p, '/ai/scorecard'), report = p.locator('section[aria-label="Was the AI right?"]')
+  check('report on the AI equals the backend', await until(async () => card.since ? Number(await report.locator('[data-group=ai_no] td').nth(1).innerText()) === card.groups.ai_no.done && (await report.locator('[data-conclusion]').getAttribute('data-conclusion')) === card.conclusion : /No signal has been followed yet/.test(await report.innerText())), `${card.groups.ai_no.done} declined, ${card.conclusion}`)
+  const logos = Object.keys((await api(p, '/market/logos')).logos).length; await tab(p, 'Markets'); check('coin logos in the market list', !logos || await until(() => p.locator('[role=row] img[data-logo]').count()), `${logos} logos`)
+  await tab(p, 'Settings'); const note = await api(p, '/notifications'), phone = p.locator('section[aria-label="Messages on your phone"]')
+  check('phone messages: the switch shows the state of the backend', await until(async () => (await phone.locator('button:text-is("Turn on")').count()) === (note.on ? 0 : 1)))
+  await p.click('[aria-label=Language] button:text-is("Nederlands")'); check('the dashboard speaks Dutch', await until(async () => (await p.locator('nav button').first().isVisible()) && /Marktscanner/.test(await p.locator('nav').first().innerText()) && await p.evaluate(() => document.documentElement.lang) === 'nl'))
+  await tab(p, 'Instellingen'); await p.click('[aria-label=Taal] button:text-is("English")'); check('and English again', await until(async () => /Market scanner/.test(await p.locator('nav').first().innerText())))
   for (const [t, text] of [['AI', 'Decision history'], ['Risk', 'Kill switches'], ['Performance', 'Equity curve'], ['Strategy lab', 'does not show an edge'], ['Settings', 'Trading limits']]) { await tab(p, t); check(`${t} view`, await seen(p, text)); await p.waitForTimeout(900); await shot(t.replace(' ', '')) }
 
   }

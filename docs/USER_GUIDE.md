@@ -36,7 +36,8 @@ can change nothing.
   levels of now, with the largest groups named. Dots are the largest liquidations that Bybit **really reported** while the bot was running.
   The bands and amounts are an **estimate**. No exchange publishes these levels. The bot derives them from the hourly change of open
   interest over about eight days and assumed leverages (5x to 100x). Real leverage, added margin and older positions are unknown. The bot
-  does not trade on it. Drag to turn the map, double click to go back.
+  does not trade on it. **Check** beside the title says how good the estimate is: the bot compares it every hour with what really happened and gives a
+  verdict after 48 hours. Drag to turn the map, double click to go back.
 - **Towers behind it**: every eligible market. Height is 24h turnover, colour as in the table below. A white top is a market
   just analyzed. A beam marks the selected market, open positions and the best setups. Click a tower to open that market.
   Drag to look around, double-click to go back. The frame lights up while the engine works.
@@ -49,6 +50,19 @@ can change nothing.
 
 The slow sway of the view is decoration. The start animation ticks a step only when that part has really loaded, takes at most
 about four seconds, and stops at a click or a key. It does not play when your system asks for less motion.
+
+## Language
+Dutch by default. Settings → Display → Language switches to English. The names in this guide are the English ones.
+
+## Was the AI right?
+Under AI intelligence. The bot follows every signal on paper, also those it did not trade, and compares what the AI declined with what it
+approved. 1R is the loss planned at the stop. Below 30 finished declined signals it says that it is too early. It changes no decision.
+
+## Messages on your phone
+Settings → Messages on your phone → **Turn on**. Install the free app **ntfy**, tap **+** and enter the code shown. You get a message for a new
+trade, a closed trade, a safety stop, a serious risk and a failure. The **silence alarm** comes when the bot has been silent for 40 minutes, also when the whole
+computer is off. It also comes when you stop the bot on purpose, so turn the messages off first. Messages contain no amounts, but anyone with the code can
+read along.
 
 ## 3D universe
 Every market is a disc with the logo of its coin. The **ring** around the logo shows its state. A coin without a known logo shows its ticker.

@@ -1,5 +1,6 @@
 import { across, rowOf, scaleOf, ticks } from './liq'
-import { assign, plate } from '../three/atlas'
+import { assign } from '../three/atlas'
+import { plate } from './logos'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { blocked, ACTIONS } from '../components/Controls'
 import { COLORS, brightness, hasGroups, nodeColor, positions, R, radius } from '../three/layout'

@@ -7,6 +7,7 @@ import { base, pct, price, signed, usd } from '../lib/format'
 import { useStore } from '../lib/store'
 import { Label } from './labels'
 import { COLORS } from './layout'
+import { tr } from '../lib/i18n'
 
 const FLOOR = -5
 const ORIGIN = new THREE.Vector3(), TMP = new THREE.Vector3()
@@ -26,7 +27,7 @@ export function Portfolio() {
     const a = (i / Math.max(held.length, 1)) * Math.PI * 2 - Math.PI / 2, r = held.length > 1 ? 11 : 0
     return new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)
   }), [key])
-  if (!held.length) return <Label at={() => ORIGIN}><div className="glass w-64 rounded-md p-4 text-center text-soft">No open positions. Columns appear here once the exchange confirms a fill.</div></Label>
+  if (!held.length) return <Label at={() => ORIGIN}><div className="glass w-64 rounded-md p-4 text-center text-soft">{tr('No open positions. Columns appear here once the exchange confirms a fill.')}</div></Label>
   return (
     <group position={[0, FLOOR, 0]}>
       {held.map((p, i) => {
@@ -39,12 +40,12 @@ export function Portfolio() {
               <div className="num w-44 rounded bg-panel/95 p-2 text-[11px]" style={{ borderLeft: `3px solid ${p.side === 'LONG' ? COLORS.up : COLORS.down}` }}>
                 <div className="flex justify-between font-medium"><span>{base(p.symbol)} {p.side} {p.leverage}x</span><span style={{ color: c }}>{signed(p.upl)}</span></div>
                 <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-soft">
-                  <dt>Size</dt><dd className="text-right">{usd(p.notional, 0)} USDT</dd>
-                  <dt>Margin</dt><dd className="text-right">{usd(p.margin, 0)} USDT</dd>
-                  <dt>Stop</dt><dd className="text-right">{price(p.stop)}</dd>
-                  <dt>Next target</dt><dd className="text-right">{price(p.targets?.[p.tp_done])}</dd>
-                  <dt>Of equity</dt><dd className="text-right">{pct(p.notional / equity, 0)}</dd>
-                  <dt>Status</dt><dd className="text-right">{p.closing ? 'closing' : p.state === 'OPEN' ? `${p.tp_done}/3 targets` : 'entry pending'}</dd>
+                  <dt>{tr('Size')}</dt><dd className="text-right">{usd(p.notional, 0)} {tr('USDT')}</dd>
+                  <dt>{tr('Margin')}</dt><dd className="text-right">{usd(p.margin, 0)} {tr('USDT')}</dd>
+                  <dt>{tr('Stop')}</dt><dd className="text-right">{price(p.stop)}</dd>
+                  <dt>{tr('Next target')}</dt><dd className="text-right">{price(p.targets?.[p.tp_done])}</dd>
+                  <dt>{tr('Of equity')}</dt><dd className="text-right">{pct(p.notional / equity, 0)}</dd>
+                  <dt>{tr('Status')}</dt><dd className="text-right">{p.closing ? tr('closing') : p.state === 'OPEN' ? tr('{0}/3 targets', p.tp_done) : tr('entry pending')}</dd>
                 </dl>
               </div>
             </Label>
@@ -58,7 +59,7 @@ export function Portfolio() {
         return (
           <group key={`${i}-${j}`}>
             <Line points={[at[i], at[j]]} color={r >= 0.7 ? COLORS.warn : COLORS.info} lineWidth={1 + Math.abs(r) * 3} transparent opacity={0.6} />
-            <Label at={() => mid} lift={FLOOR}><span className="num rounded bg-panel px-1 text-[10px] text-soft">corr {r.toFixed(2)}</span></Label>
+            <Label at={() => mid} lift={FLOOR}><span className="num rounded bg-panel px-1 text-[10px] text-soft">{tr('corr')} {r.toFixed(2)}</span></Label>
           </group>
         )
       }))}

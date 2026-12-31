@@ -7,6 +7,7 @@ import type { Market } from '../lib/types'
 import { Atlas, SIDE } from './atlas'
 import { Label } from './labels'
 import { bind, brightness, calm, COLORS, hasGroups, nodeColor, positions, R, radius, type Layout } from './layout'
+import { say, tr } from '../lib/i18n'
 
 const MAX = 1000
 const white = new THREE.Color('#ffffff')
@@ -96,10 +97,10 @@ export function Universe({ mode, glow, names }: { mode: Layout; glow: boolean; n
   const best = useMemo(() => setups.filter((s) => !heldBy.has(s.symbol)).slice(0, 5), [setups, heldBy])
   const labels = new Map<string, React.ReactNode>()
   for (const m of [...list].sort((a, b) => b.turnover - a.turnover).slice(0, names)) labels.set(m.symbol, <span className="num text-[10px] text-soft" style={{ textShadow: '0 0 4px #000, 0 0 8px #000' }}>{base(m.symbol)}</span>)
-  for (const s of best) labels.set(s.symbol, <Tag c={x.top.has(s.symbol) ? COLORS.gold : s.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(s.symbol)} ${s.side} ${s.score.toFixed(0)}`} sub={s.status} />)
-  for (const p of held) labels.set(p.symbol, <Tag solid c={p.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(p.symbol)} ${p.side} ${signed(p.upl)}`} sub={p.state === 'OPEN' ? 'position' : 'entry pending'} />)
-  if (selected && markets.has(selected)) labels.set(selected, <Tag solid c={COLORS.ink} t={base(selected)} sub="selected" />)
-  if (hover) labels.set(hover.symbol, <Tag solid c={COLORS.ink} t={base(hover.symbol)} sub={`${price(hover.price)}  ${spct(hover.change)}  ${hover.regime ?? 'no data'}${hover.score == null ? '' : `, score ${num(hover.score, 0)}`}`} />)
+  for (const s of best) labels.set(s.symbol, <Tag c={x.top.has(s.symbol) ? COLORS.gold : s.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(s.symbol)} ${s.side} ${s.score.toFixed(0)}`} sub={say(s.status)} />)
+  for (const p of held) labels.set(p.symbol, <Tag solid c={p.side === 'LONG' ? COLORS.up : COLORS.down} t={`${base(p.symbol)} ${p.side} ${signed(p.upl)}`} sub={p.state === 'OPEN' ? tr('position') : tr('entry pending')} />)
+  if (selected && markets.has(selected)) labels.set(selected, <Tag solid c={COLORS.ink} t={base(selected)} sub={tr('selected')} />)
+  if (hover) labels.set(hover.symbol, <Tag solid c={COLORS.ink} t={base(hover.symbol)} sub={`${price(hover.price)}  ${spct(hover.change)}  ${say(hover.regime) || tr('no data')}${hover.score == null ? '' : tr(', score {0}', num(hover.score, 0))}`} />)
 
   return (
     <group>
@@ -187,7 +188,7 @@ function Clusters({ list, target, strong }: { list: Market[]; target: Map<string
   return (
     <>
       <Segments data={data} color={COLORS.info} opacity={strong ? 0.55 : 0.13} />
-      {strong && groups.map((g) => <Label key={g.id} front at={() => g.a} lift={-0.6}><Tag c={COLORS.info} t={`${base(g.lead.symbol)} group`} sub={`${g.n} markets move together`} /></Label>)}
+      {strong && groups.map((g) => <Label key={g.id} front at={() => g.a} lift={-0.6}><Tag c={COLORS.info} t={tr('{0} group', base(g.lead.symbol))} sub={tr('{0} markets move together', g.n)} /></Label>)}
     </>
   )
 }

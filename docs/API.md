@@ -38,6 +38,9 @@ Log in with `POST /auth/login`; the session is an HttpOnly cookie. Every POST ne
 | GET `/market/{symbol}/candles` | `tf` (1, 3, 5, 15, 30, 60, 240, D), `limit`, `end` in ms. Includes EMA, VWAP, ATR, RSI, MACD |
 | GET `/ai/analyses` | `limit`, `symbol` |
 | GET `/ai/agents` |  |
+| GET `/ai/scorecard` |  |
+| GET `/notifications` | the topic only for operators |
+| POST `/notifications/on`, `/notifications/off` | operator |
 | GET `/risk/status` |  |
 | GET `/strategies` |  |
 | GET `/backtests` | `limit` |

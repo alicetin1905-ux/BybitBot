@@ -5,6 +5,7 @@ import { base, price as fmt, spct, TF, tone } from '../lib/format'
 import { useMarket, useStore } from '../lib/store'
 import type { Trade } from '../lib/types'
 import { Coin } from '../art/Art'
+import { tr } from '../lib/i18n'
 
 const UP = '#20b26c', DOWN = '#ef454a'
 const THEME = {
@@ -15,10 +16,10 @@ const THEME = {
 type Ind = 'ema20' | 'ema50' | 'vwap' | 'atr' | 'rsi' | 'macd' | 'macd_signal' | 'macd_hist'
 interface Candles { candles: number[][]; indicators: Record<Ind, (number | null)[]>; source: string }
 /** Overlay colours passed the palette check for colour blindness against the dark surface. */
-const LINES: Partial<Record<Ind, [string, string]>> = { ema20: ['#c98a10', 'EMA 20'], ema50: ['#3b82f6', 'EMA 50'], vwap: ['#db4c86', 'VWAP'], rsi: ['#3b82f6', 'RSI 14'], atr: ['#3b82f6', 'ATR 14'], macd: ['#3b82f6', 'MACD'], macd_signal: ['#c98a10', 'Signal'] }
+const LINES: Partial<Record<Ind, [string, string]>> = { ema20: ['#c98a10', 'EMA 20'], ema50: ['#3b82f6', 'EMA 50'], vwap: ['#db4c86', 'VWAP'], rsi: ['#3b82f6', 'RSI 14'], atr: ['#3b82f6', 'ATR 14'], macd: ['#3b82f6', 'MACD'], macd_signal: ['#c98a10', tr('Signal')] }
 const STUDIES = { ema: ['ema20', 'ema50'], vwap: ['vwap'], rsi: ['rsi'], macd: ['macd_hist', 'macd', 'macd_signal'], atr: ['atr'] } as const satisfies Record<string, readonly Ind[]>
 type Study = keyof typeof STUDIES | 'volume'
-const NAMES: [Study, string][] = [['volume', 'Volume'], ['ema', 'EMA'], ['vwap', 'VWAP'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR']]
+const NAMES: [Study, string][] = [['volume', tr('Volume')], ['ema', 'EMA'], ['vwap', 'VWAP'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR']]
 interface Levels { entry: number | null; entryName: string; stop: number | null; targets: number[] | null; done: number; exit?: number; solid: boolean }
 
 /** Timeframe and studies the user picked. They stay when the chart moves to another market. */
@@ -87,13 +88,13 @@ export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol
         const start = d.candles[0]?.[0] ?? 0, step = STEP[tf]
         const at = (iso: string) => ((start + Math.floor((Date.parse(iso) - start) / step) * step) / 1000) as Time
         const mk: SeriesMarker<Time>[] = trades.filter((q) => Date.parse(q.opened_at) > start).flatMap((q) => [
-          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#f3f4f6', text: `${q.side.toLowerCase()} entry` },
-          { time: at(q.closed_at), position: 'inBar', shape: 'circle', color: q.net_pnl >= 0 ? UP : DOWN, text: `exit ${q.r_multiple >= 0 ? '+' : ''}${q.r_multiple.toFixed(1)}R` }])
+          { time: at(q.opened_at), position: q.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: q.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#f3f4f6', text: tr('{0} entry', q.side.toLowerCase()) },
+          { time: at(q.closed_at), position: 'inBar', shape: 'circle', color: q.net_pnl >= 0 ? UP : DOWN, text: tr('exit {0}{1}R', q.r_multiple >= 0 ? '+' : '', q.r_multiple.toFixed(1)) }])
         const p = useStore.getState().positions.find((y) => y.symbol === symbol)
         if (!trade && p?.opened_at && Date.parse(p.opened_at) > start) mk.push({ time: at(p.opened_at), position: p.side === 'LONG' ? 'belowBar' : 'aboveBar', shape: p.side === 'LONG' ? 'arrowUp' : 'arrowDown', color: '#ffb921', text: '' })
         x.m.setMarkers(mk.sort((a, b) => (a.time as number) - (b.time as number)))
         if (first) { x.c.timeScale().setVisibleLogicalRange({ from: d.candles.length - (trade ? 200 : 110), to: d.candles.length + 4 }); first = false }
-        setError(d.source === 'cache' ? 'The exchange did not answer. These are stored candles.' : ''); setReady(true)
+        setError(d.source === 'cache' ? tr('The exchange did not answer. These are stored candles.') : ''); setReady(true)
       } catch (e: any) { if (!off) { setError(e.message); setReady(true) } }
     }
     void load()
@@ -102,9 +103,9 @@ export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol
   }, [symbol, tf])
 
   const plan = trade?.position?.plan
-  const levels: Levels | null = trade ? { entry: trade.entry, entryName: 'Entry', stop: trade.position?.initial_stop ?? null, targets: plan?.targets ?? null, done: 0, exit: trade.exit, solid: true }
-    : pos ? { entry: pos.entry, entryName: pos.state === 'OPEN' ? 'Entry' : 'Entry order', stop: pos.stop, targets: pos.targets, done: pos.tp_done, solid: pos.state === 'OPEN' }
-      : setup ? { entry: setup.entry, entryName: 'Planned entry', stop: setup.stop, targets: setup.targets, done: 0, solid: false } : null
+  const levels: Levels | null = trade ? { entry: trade.entry, entryName: tr('Entry'), stop: trade.position?.initial_stop ?? null, targets: plan?.targets ?? null, done: 0, exit: trade.exit, solid: true }
+    : pos ? { entry: pos.entry, entryName: pos.state === 'OPEN' ? tr('Entry') : tr('Entry order'), stop: pos.stop, targets: pos.targets, done: pos.tp_done, solid: pos.state === 'OPEN' }
+      : setup ? { entry: setup.entry, entryName: tr('Planned entry'), stop: setup.stop, targets: setup.targets, done: 0, solid: false } : null
   const key = JSON.stringify(levels)
   useEffect(() => {
     const x = ref.current
@@ -112,27 +113,27 @@ export function PriceChart({ symbol, trade, fill, head, height = 260 }: { symbol
     x.lines.forEach((l) => x.k.removePriceLine(l)); x.lines = []
     if (!levels) return
     const add = (p: number | null | undefined, color: string, title: string) => { if (p) x.lines.push(x.k.createPriceLine({ price: p, color, title, lineWidth: 1, lineStyle: levels.solid ? 0 : 2, axisLabelVisible: true })) }
-    add(levels.entry, '#f3f4f6', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#ffb921', 'Exit')
+    add(levels.entry, '#f3f4f6', levels.entryName); add(levels.stop, DOWN, 'SL'); add(levels.exit, '#ffb921', tr('Exit'))
     levels.targets?.forEach((t, i) => { if (i >= levels.done) add(t, UP, `TP${i + 1}`) })
   }, [key, symbol])
 
-  const studies = <div role="group" aria-label="Studies" className={head ? 'flex shrink-0 flex-col justify-center gap-1' : 'flex'}>{NAMES.map(([k, n]) => <button key={k} aria-pressed={on.includes(k)} onClick={() => pickOn(on.includes(k) ? on.filter((y) => y !== k) : [...on, k])} className={`rounded px-1.5 py-0.5 text-[12px] ${head ? 'border' : ''} ${on.includes(k) ? 'border-edge bg-raised text-gold' : 'border-line text-dim hover:text-ink'}`}>{n}</button>)}</div>
+  const studies = <div role="group" aria-label={tr('Studies')} className={head ? 'flex shrink-0 flex-col justify-center gap-1' : 'flex'}>{NAMES.map(([k, n]) => <button key={k} aria-pressed={on.includes(k)} onClick={() => pickOn(on.includes(k) ? on.filter((y) => y !== k) : [...on, k])} className={`rounded px-1.5 py-0.5 text-[12px] ${head ? 'border' : ''} ${on.includes(k) ? 'border-edge bg-raised text-gold' : 'border-line text-dim hover:text-ink'}`}>{n}</button>)}</div>
   const legend = on.flatMap((s) => (s === 'volume' ? [] : STUDIES[s])).filter((i) => LINES[i])
   return (
     <div className={fill ? 'flex h-full flex-col' : ''}>
       <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
         {head}
-        <div role="group" aria-label="Timeframe" className={`flex ${head ? 'ml-auto' : ''}`}>{Object.entries(TF).map(([k, n]) => <button key={k} aria-pressed={tf === k} onClick={() => pickTf(k)} className={`rounded px-1.5 py-0.5 ${tf === k ? 'bg-raised text-gold shadow-[inset_0_0_0_1px_var(--color-info)]' : 'text-soft hover:text-ink'}`}>{n}</button>)}</div>
+        <div role="group" aria-label={tr('Timeframe')} className={`flex ${head ? 'ml-auto' : ''}`}>{Object.entries(TF).map(([k, n]) => <button key={k} aria-pressed={tf === k} onClick={() => pickTf(k)} className={`rounded px-1.5 py-0.5 ${tf === k ? 'bg-raised text-gold shadow-[inset_0_0_0_1px_var(--color-info)]' : 'text-soft hover:text-ink'}`}>{n}</button>)}</div>
         {!head && studies}
       </div>
       <div className={fill ? 'flex min-h-0 flex-1 gap-2' : ''}>{head && studies}
       <div className={`relative ${fill ? 'min-h-0 flex-1' : ''}`} style={fill ? undefined : { height }}>
-        <div ref={box} className="absolute inset-0" role="img" aria-label={`${symbol} candlestick chart, ${TF[tf]}`} />
+        <div ref={box} className="absolute inset-0" role="img" aria-label={tr('{0} candlestick chart, {1}', symbol, TF[tf])} />
         <div className="num pointer-events-none absolute top-1 left-1 z-10 flex flex-wrap gap-x-3 text-[10px] text-soft">
           {hover && <span>O {fmt(hover[1])} H {fmt(hover[2])} L {fmt(hover[3])} C {fmt(hover[4])}</span>}
           {legend.map((i) => <span key={i}><i className="mr-1 inline-block h-0.5 w-3 align-middle" style={{ background: LINES[i]![0] }} />{LINES[i]![1]}</span>)}
         </div>
-        {!ready && <div className="absolute inset-0 grid place-items-center text-soft">Loading candles…</div>}
+        {!ready && <div className="absolute inset-0 grid place-items-center text-soft">{tr('Loading candles…')}</div>}
       </div></div>
       {error && <p role="alert" className="mt-1 text-[11px] text-warn">{error}</p>}
     </div>
@@ -153,8 +154,8 @@ export function ChartPanel({ style }: { style?: React.CSSProperties }) {
   const symbol = useMarket(), markets = useStore((s) => s.markets)
   useStore((s) => s.version)
   const m = markets.get(symbol)
-  const head = <div className="flex items-center gap-2.5"><Coin name={base(symbol)} size={34} /><div className="leading-5"><h2 className="text-[16px]">{base(symbol)}/USDT</h2><div className={`num text-[15px] ${tone(m?.change)}`}>{fmt(m?.price)} <span className="text-[13px]">{(m?.change ?? 0) > 0 ? '▲' : (m?.change ?? 0) < 0 ? '▼' : ''} {spct(m?.change)}</span></div></div></div>
-  return <section aria-label="Chart" style={style} className="min-h-[330px] surface px-3 py-2 xl:min-h-0"><PriceChart key={symbol} symbol={symbol} fill head={head} /></section>
+  const head = <div className="flex items-center gap-2.5"><Coin name={base(symbol)} size={34} /><div className="leading-5"><h2 className="text-[16px]">{base(symbol)}{tr('/USDT')}</h2><div className={`num text-[15px] ${tone(m?.change)}`}>{fmt(m?.price)} <span className="text-[13px]">{(m?.change ?? 0) > 0 ? '▲' : (m?.change ?? 0) < 0 ? '▼' : ''} {spct(m?.change)}</span></div></div></div>
+  return <section aria-label={tr('Chart')} style={style} className="min-h-[330px] surface px-3 py-2 xl:min-h-0"><PriceChart key={symbol} symbol={symbol} fill head={head} /></section>
 }
 
 /** Single-series equity line with crosshair. */
@@ -166,9 +167,9 @@ export function EquityChart({ data, height = 220, from, bare }: { data: [number,
     const s = c.addSeries(AreaSeries, { lineColor: '#f7a600', topColor: 'rgba(247,166,0,.55)', bottomColor: 'rgba(247,166,0,.03)', lineWidth: 2, priceLineVisible: false })
     const pts = new Map(data.map(([t, v]) => [Math.floor(t / 1000), v]))
     s.setData([...pts].map(([t, value]) => ({ time: t as Time, value })))
-    s.createPriceLine({ price: from, color: '#8a909c', lineStyle: 2, lineWidth: 1, title: 'Start', axisLabelVisible: false })
+    s.createPriceLine({ price: from, color: '#8a909c', lineStyle: 2, lineWidth: 1, title: tr('Start'), axisLabelVisible: false })
     c.timeScale().fitContent()
     return () => c.remove()
   }, [data, from])
-  return <div ref={box} style={{ height }} role="img" aria-label="Equity over time" />
+  return <div ref={box} style={{ height }} role="img" aria-label={tr('Equity over time')} />
 }

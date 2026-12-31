@@ -33,3 +33,4 @@
 | 9 Polish | done, checked at 390 to 2560 px. Second redesign on 31 Dec: Bybit-like colours, order book landscape and market towers in `three/Stage.tsx`, start animation in `components/Intro.tsx`. Coin logos on the globe: `app/market/logos.py`, `three/atlas.ts`. Liquidation map: `app/market/liquidations.py`, `three/LiqLand.tsx` |
 | 10 Tests | done, `docs/TEST_REPORT.md` |
 | 11 Validation | done on the simulator. **Open: real Bybit Demo, a real AI model, a real graphics card** |
+| 12 Follow-up | done: AI report (`app/shadow.py`), phone messages (`app/notify.py`), reuse of AI answers after a restart, check of the liquidation map, Dutch interface (`src/lib/nl.ts`), logos in lists. **Open: message on a real iPhone** |
