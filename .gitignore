@@ -10,6 +10,7 @@ __pycache__/
 *.db-*
 data/
 logs/
+logo_cache/
 backups/
 node_modules/
 dist/

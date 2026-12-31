@@ -53,7 +53,7 @@ function View({ onLost, compact }: { onLost: () => void; compact?: boolean }) {
         {quality === 'auto' && !software() && <PerformanceMonitor bounds={() => [28, 55]} flipflops={3} onIncline={() => setAuto((a) => Math.min(2, a + 1) as Level)} onDecline={() => setAuto((a) => Math.max(0, a - 1) as Level)} onFallback={() => setAuto(() => 0)} />}
         {(compact || q.fps > 0) && <Ticker fps={compact ? Math.min(30, q.fps || 30) : q.fps} />}
         <Surroundings particles={compact ? 0 : q.particles} rich={level > 0} bare={compact} />
-        {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} detail={q.detail} names={compact ? 0 : q.names} /><Links /><Execution /></>}
+        {view === 'portfolio' ? <Portfolio /> : <><Core dots={q.dots} globe={view === 'globe'} /><Universe mode={view} glow={q.halo} names={compact ? 0 : q.names} /><Links /><Execution /></>}
         {view === 'factors' && <Axes />}
         <CameraControls ref={cam} makeDefault minDistance={16} maxDistance={110} />
         <Aspect />
@@ -135,9 +135,11 @@ function Legend({ view }: { view: View }) {
   return (
     <div className="glass absolute top-11 right-2 z-20 w-64 rounded-lg p-3 text-[11px] text-soft">
       {view === 'portfolio' ? <p>Column height is position size relative to equity. The disc is margin. Links show the correlation of hourly returns, amber from 0.70.</p> : <>
+        <p className="mb-2">Each disc is a market with its logo, or its ticker when there is no logo. The ring shows its state:</p>
         <ul className="space-y-1">{row(COLORS.gold, 'One of the best three setups')}{row(COLORS.up, 'Bullish trend, or long position')}{row(COLORS.down, 'Bearish trend, or short position')}{row(COLORS.neutral, 'Neutral')}{row(COLORS.warn, 'Elevated risk: unstable, very volatile or no data')}{row(COLORS.ai, 'The AI is analyzing it')}</ul>
         <p className="mt-2">Size is 24h turnover. {view === 'globe' ? 'Height above the globe is the setup score. Each sector is one correlation group, and markets further north move more with BTC.' : 'Left to right is volatility, height is momentum, front to back is relative strength.'}</p>
         <p className="mt-2">A white flash is a market just analyzed. The light band runs during a scan. Lines from the centre lead to top setups and positions. Moving lights are orders and opportunities. The slow rotation is decoration.</p>
+        <p className="mt-2">Logos: CoinGecko.</p>
       </>}
     </div>
   )

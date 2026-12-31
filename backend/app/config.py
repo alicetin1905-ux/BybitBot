@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     allowed_origins: list[str] = []
     auto_resume: bool = False
+    coin_logos: bool = True  # pictures for the dashboard, from CoinGecko; no account data is sent
+    logo_folder: str = "logo_cache"
 
     # Universe filters
     min_turnover_24h: float = 5_000_000

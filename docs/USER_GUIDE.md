@@ -44,12 +44,14 @@ The slow sway of the view is decoration. The start animation ticks a step only w
 about four seconds, and stops at a click or a key. It does not play when your system asks for less motion.
 
 ## 3D universe
+Every market is a disc with the logo of its coin. The **ring** around the logo shows its state. A coin without a known logo shows its ticker.
+
 | On the globe | Meaning |
 |---|---|
-| Yellow | One of the three best setups |
-| Green, red, grey | Up trend or long, down trend or short, neutral |
-| Orange | Elevated risk: unstable, very volatile, or data missing |
-| Blue | Being analyzed by the AI now |
+| Ring: yellow | One of the three best setups |
+| Ring: green, red, grey | Up trend or long, down trend or short, neutral |
+| Ring: orange | Elevated risk: unstable, very volatile, or data missing |
+| Ring: blue | Being analyzed by the AI now |
 | Size | 24h turnover |
 | Height above the surface | Setup score |
 | Sector, and north to south | Correlation group, and correlation with BTC |
@@ -59,6 +61,8 @@ about four seconds, and stops at a click or a key. It does not play when your sy
 
 The slow rotation is decoration. Drag to rotate, scroll to zoom, right-drag to pan. Click a market: the chart and the AI panel
 follow. **Factors** arranges markets by volatility, momentum and relative strength; **Portfolio** shows positions as columns.
+The bot fetches the logos from CoinGecko in the background after its first start, and keeps them on this machine. CoinGecko limits requests, so
+this can take some minutes; until then tickers are shown. No account data is sent. `COIN_LOGOS=false` in `.env` switches it off.
 Quality is automatic, or low, medium, high, ultra, or off. Everything works without 3D.
 
 The score from 0 to 100 ranks setups. Like the AI confidence, it is **not** a probability of profit.

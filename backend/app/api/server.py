@@ -377,6 +377,17 @@ async def universe(e: Engine = Depends(ready)):
     return {"lists": e.lists(), "eligible": e.universe.eligible, "rejected": e.universe.rejected, "ticker_ts": e.ticker_ts}
 
 
+@api.get("/market/logos")
+async def logos(request: Request, e: Engine = Depends(ready)):
+    """Coin logos as data URLs, for display only. `complete` is false while they are still being fetched."""
+    if e.logos is None:
+        return {"complete": True, "logos": {}}
+    head = {"ETag": e.logos.etag, "Cache-Control": "private, no-cache"}
+    if request.headers.get("if-none-match", "").removeprefix("W/") == e.logos.etag:
+        return Response(status_code=304, headers=head)
+    return JSONResponse({"complete": e.logos.complete, "logos": e.logos.data}, headers=head)
+
+
 @api.get("/market/scanner")
 async def scanner(e: Engine = Depends(ready)):
     return {"progress": e.progress, "base_tf": e.s.base_tf, "rows": [r for x in e.universe.specs if (r := e.market_row(x))]}

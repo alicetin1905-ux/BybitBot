@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { base, num, price, signed, spct } from '../lib/format'
 import { live, matches, sets, useStore } from '../lib/store'
 import type { Market } from '../lib/types'
+import { Atlas, SIDE } from './atlas'
 import { Label } from './labels'
 import { brightness, calm, COLORS, hasGroups, nodeColor, positions, R, radius, type Layout } from './layout'
 
@@ -13,7 +14,7 @@ const white = new THREE.Color('#ffffff')
 /** Where every node currently is; other scene parts attach to these vectors. */
 export const nodeAt = new Map<string, THREE.Vector3>()
 
-export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: boolean; detail: number; names: number }) {
+export function Universe({ mode, glow, names }: { mode: Layout; glow: boolean; names: number }) {
   const version = useStore((s) => s.version)
   const { markets, filter, query, group, selected, positions: held, setups, select, favorites, status } = useStore()
   const list = useMemo(() => [...markets.values()].filter((m) => m.eligible || held.some((p) => p.symbol === m.symbol)).slice(0, MAX), [version, held.length])
@@ -30,6 +31,7 @@ export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: bo
   const style = useMemo(() => list.map((m, i) => ({
     color: new THREE.Color(nodeColor(m, heldBy.get(m.symbol), x.top.has(m.symbol))).multiplyScalar(shown[i] ? brightness(m, heldBy.has(m.symbol)) : 0.1),
     r: radius(m) * (shown[i] ? 1 : 0.55), on: shown[i],
+    logo: !shown[i] ? 0.15 : m.score == null && !heldBy.has(m.symbol) ? 0.8 : 1,
     pulse: m.status === 'analyzing' || heldBy.has(m.symbol),
   })), [list, shown, heldBy, x])
 
@@ -41,16 +43,29 @@ export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: bo
     return g
   }, [])
   useEffect(() => () => haloGeo.dispose(), [haloGeo])
+
+  // One disc per market: its logo inside, the state as a coloured ring around it.
+  const [atlas] = useState(() => new Atlas())
+  const disc = useMemo(() => {
+    const g = new THREE.PlaneGeometry(2, 2)
+    g.setAttribute('face', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2)) // place in the atlas, logo brightness
+    return { g, u: { map: { value: atlas.texture } } }
+  }, [atlas])
+  useEffect(() => { atlas.open(); return () => atlas.close() }, [atlas])
+  useEffect(() => () => disc.g.dispose(), [disc])
+  const slots = useMemo(() => atlas.place(list.map((m) => m.symbol)), [list, atlas])
   useEffect(() => { for (const k of nodeAt.keys()) if (!target.has(k)) nodeAt.delete(k) }, [target])
 
   const tmp = useMemo(() => ({ o: new THREE.Object3D(), t: new THREE.Vector3(), c: new THREE.Color() }), [])
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, camera }, dt) => {
     const im = mesh.current
     if (!im) return
     const now = performance.now(), k = 1 - Math.exp(-dt * 4)
     const hp = haloGeo.attributes.position as THREE.BufferAttribute
     const ht = haloGeo.attributes.tint as THREE.BufferAttribute
     const hs = haloGeo.attributes.size as THREE.BufferAttribute
+    const face = disc.g.attributes.face as THREE.InstancedBufferAttribute
+    tmp.o.quaternion.copy(camera.quaternion) // discs always face the viewer; picking uses the same matrix
     list.forEach((m, i) => {
       const to = target.get(m.symbol)!
       let p = nodeAt.get(m.symbol)
@@ -63,11 +78,13 @@ export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: bo
       tmp.o.position.copy(p); tmp.o.scale.setScalar(r); tmp.o.updateMatrix()
       im.setMatrixAt(i, tmp.o.matrix)
       im.setColorAt(i, tmp.c.copy(s.color).lerp(white, flash * 0.7))
+      face.setXY(i, slots[i], s.logo)
       hp.setXYZ(i, p.x, p.y, p.z)
       ht.setXYZ(i, tmp.c.r, tmp.c.g, tmp.c.b)
       hs.setX(i, s.on ? r * (s.pulse || x.top.has(m.symbol) ? 7 : m.score != null ? 5 : 3) : 0)
     })
     im.count = list.length
+    face.needsUpdate = true
     haloGeo.setDrawRange(0, list.length)
     im.instanceMatrix.needsUpdate = true
     if (im.instanceColor) im.instanceColor.needsUpdate = true
@@ -87,20 +104,19 @@ export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: bo
   return (
     <group>
       <instancedMesh
-        ref={mesh} args={[undefined, undefined, MAX]} frustumCulled={false}
+        ref={mesh} args={[disc.g, undefined, MAX]} frustumCulled={false}
         onClick={(e) => { e.stopPropagation(); const m = pick(e); if (m) select(m.symbol) }}
         onPointerMove={(e) => { e.stopPropagation(); setHover(pick(e) ?? null) }}
         onPointerOut={() => setHover(null)}
       >
-        <icosahedronGeometry args={[1, detail]} />
-        <meshStandardMaterial roughness={0.35} metalness={0.15} emissive="#ffffff" emissiveIntensity={0.05} />
+        <shaderMaterial transparent uniforms={disc.u} vertexShader={DISC_V} fragmentShader={DISC_F} />
       </instancedMesh>
       {glow && (
         <points ref={halo} geometry={haloGeo} frustumCulled={false} raycast={() => null}>
           <shaderMaterial
             transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={UNI}
             vertexShader={`attribute vec3 tint; attribute float size; varying vec3 vC; uniform float k;
-              void main(){ vC = tint; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = min(size * k / -mv.z, 160.); gl_Position = projectionMatrix * mv; }`}
+              void main(){ vC = tint; vec4 mv = modelViewMatrix * vec4(position,1.); mv.z -= .08; gl_PointSize = min(size * k / -mv.z, 160.); gl_Position = projectionMatrix * mv; }`}
             fragmentShader={`varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = pow(max(0., 1. - d), 2.4); gl_FragColor = vec4(vC, a * .55); }`}
           />
         </points>
@@ -112,9 +128,21 @@ export function Universe({ mode, glow, detail, names }: { mode: Layout; glow: bo
   )
 }
 const UNI = { k: { value: 420 } }
+const DISC_V = `attribute vec2 face; varying vec2 vP; varying vec2 vCell; varying float vLogo; varying vec3 vRing;
+  void main(){ vP = uv * 2. - 1.; vLogo = face.y; vRing = instanceColor; vCell = vec2(mod(face.x, ${SIDE}.), floor(face.x / ${SIDE}.));
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }`
+const DISC_F = `uniform sampler2D map; varying vec2 vP; varying vec2 vCell; varying float vLogo; varying vec3 vRing;
+  void main(){ float d = length(vP), w = fwidth(d); float edge = 1. - smoothstep(1. - 1.5 * w, 1., d); if (edge < .02) discard;
+    vec2 at = (vCell + clamp(vP * vec2(1., -1.) / .79, -1., 1.) * .48 + .5) / ${SIDE}.;
+    vec3 logo = texture2D(map, at).rgb * vLogo;
+    logo = mix(logo, vec3(.008), smoothstep(.78 - w, .78 + w, d)); // a dark gap keeps the ring readable around a white logo
+    gl_FragColor = vec4(mix(logo, vRing, smoothstep(.85 - w, .85 + w, d)), edge);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`
 
 function Follow({ symbol, front, children }: { symbol: string; front: boolean; children: React.ReactNode }) {
-  return <Label front={front} at={() => nodeAt.get(symbol)} lift={0.8} top>{children}</Label>
+  return <Label front={front} at={() => nodeAt.get(symbol)} lift={1} top>{children}</Label>
 }
 
 export function Tag({ c, t, sub, solid }: { c: string; t: string; sub?: string; solid?: boolean }) {

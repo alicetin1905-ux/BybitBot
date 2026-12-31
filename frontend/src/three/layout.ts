@@ -49,7 +49,7 @@ export function positions(ms: Market[], mode: Layout): Map<string, [number, numb
 }
 
 /** Radius from 24h turnover: log scale between 1M and 10B USDT. */
-export const radius = (m: Market) => 0.13 + 0.5 * clamp((Math.log10(Math.max(m.turnover, 1)) - 6) / 4, 0, 1)
+export const radius = (m: Market) => 0.32 + 0.6 * clamp((Math.log10(Math.max(m.turnover, 1)) - 6) / 4, 0, 1)
 
 export function nodeColor(m: Market, held?: 'LONG' | 'SHORT', top?: boolean): string {
   if (m.status === 'analyzing') return COLORS.ai
@@ -59,7 +59,7 @@ export function nodeColor(m: Market, held?: 'LONG' | 'SHORT', top?: boolean): st
   return (m.trend ?? 0) > 0 ? COLORS.up : (m.trend ?? 0) < 0 ? COLORS.down : COLORS.neutral
 }
 /** Brightness from the opportunity score; markets without a setup stay dim. */
-export const brightness = (m: Market, held: boolean) => (held ? 1.5 : m.score == null ? 0.5 : 0.7 + 0.8 * clamp((m.score - 40) / 50, 0, 1))
+export const brightness = (m: Market, held: boolean) => (held ? 1.5 : m.score == null ? 0.8 : 0.9 + 0.6 * clamp((m.score - 40) / 50, 0, 1))
 
 export function phaseColor(p: string | undefined): string {
   switch (p) {
@@ -81,11 +81,11 @@ export function regimeTint(btc: { trend?: number; regime?: string }): string {
 
 export type Level = 0 | 1 | 2 | 3
 /** What each quality level costs. `fps` caps the frame rate of the lowest level to save battery. */
-export const QUALITY: Record<Level, { dpr: number; dots: number; particles: number; halo: boolean; bloom: boolean; detail: number; names: number; fps: number }> = {
-  0: { dpr: 1, dots: 700, particles: 0, halo: false, bloom: false, detail: 1, names: 4, fps: 24 },
-  1: { dpr: 1.25, dots: 1800, particles: 350, halo: true, bloom: false, detail: 2, names: 8, fps: 0 },
-  2: { dpr: 1.75, dots: 3200, particles: 900, halo: true, bloom: true, detail: 2, names: 10, fps: 0 },
-  3: { dpr: 2, dots: 6000, particles: 2200, halo: true, bloom: true, detail: 3, names: 14, fps: 0 },
+export const QUALITY: Record<Level, { dpr: number; dots: number; particles: number; halo: boolean; bloom: boolean; names: number; fps: number }> = {
+  0: { dpr: 1, dots: 700, particles: 0, halo: false, bloom: false, names: 4, fps: 24 },
+  1: { dpr: 1.25, dots: 1800, particles: 350, halo: true, bloom: false, names: 8, fps: 0 },
+  2: { dpr: 1.75, dots: 3200, particles: 900, halo: true, bloom: true, names: 10, fps: 0 },
+  3: { dpr: 2, dots: 6000, particles: 2200, halo: true, bloom: true, names: 14, fps: 0 },
 }
 export const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const
 /** True when the browser draws 3D on the processor. Edge smoothing on a transparent canvas is then far too slow. */

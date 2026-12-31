@@ -47,6 +47,7 @@ from app.execution.broker import BybitBroker, PaperBroker
 from app.execution.manager import Plan, TradeManager
 from app.market.candles import TF_MS, CandleStore, parse_klines
 from app.market.liquidity import Book
+from app.market.logos import Logos
 from app.market.universe import Ticker, Universe, fmt
 from app.quant.correlation import Correlation, rank01
 from app.quant.features import HTF, REGIMES, Frame, history_needed
@@ -136,6 +137,7 @@ class Engine:
         self.subscribers: set[asyncio.Queue] = set()
         self.dirty: set[str] = set()
         self.tasks: dict[str, asyncio.Task] = {}
+        self.logos = Logos(s.logo_folder, lambda: self.universe.eligible) if s.coin_logos else None
         self.task_errors: dict[str, dict] = {}
         self.ticker_ts = 0.0
         self.started = time.time()
@@ -277,6 +279,8 @@ class Engine:
                                 ("push", self.push_job, 1), ("retention", self.retention_job, 86_400)):
             self.tasks[name] = asyncio.create_task(self._forever(name, fn, every))
         self.tasks["scan"] = asyncio.create_task(self._scan_loop())
+        if self.logos:
+            self.tasks["logos"] = asyncio.create_task(self.logos.run())
         prev = (await self.db.get_config("mode") or {}).get("mode", "STOPPED")
         self.mode = prev if prev != "RUNNING" or (self.s.auto_resume and self.can_trade) else "PAUSED"
         self.set_phase("IDLE")

@@ -80,6 +80,13 @@ Rules, all in `frontend/src/three/layout.ts`:
 
 Motion with meaning: a flash is an analysed market, a sweep is a running scan, a beam is a valid setup or a position, travelling light is an order. The slow rotation of globe and rings is decoration and stops with "reduced motion".
 
+## 5a. Coin logos
+`GET /market/logos` (login required, ETag) returns `{complete, logos: {symbol: data URL}}` from `backend/app/market/logos.py`. A logo is looked up
+by the CoinGecko project of the Bybit contract, never by ticker, because many projects share one. Only PNG, JPEG, GIF and WebP up to 100 kB from
+CoinGecko's image hosts are accepted; SVG is refused. The list is renewed daily, pictures are cached in `LOGO_FOLDER`. Nothing here reaches scoring,
+risk or orders, and any failure leaves the tickers in place. The browser draws all logos in one texture (`src/three/atlas.ts`). The logos
+belong to their owners and are not part of this repository.
+
 ## 5b. Order book landscape
 
 `three/Stage.tsx` draws it, `lib/book.ts` prepares it. `GET /market/{symbol}/book` returns up to 50 levels a side. The engine subscribes to

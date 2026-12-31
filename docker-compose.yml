@@ -21,6 +21,7 @@ services:
       HOST: 0.0.0.0
       FORWARDED_ALLOW_IPS: "*" # reachable only from the frontend container
       LOG_FILE: logs/engine.log
+      LOGO_FOLDER: logs/logo_cache # the only writable volume of this container
     volumes: ["./backend/data:/app/data:ro", "logs:/app/logs"]
     depends_on:
       db: { condition: service_healthy }

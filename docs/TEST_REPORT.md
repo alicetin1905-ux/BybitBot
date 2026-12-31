@@ -12,11 +12,11 @@
 ## Automated tests
 | Suite | Result | Command |
 |---|---|---|
-| Backend | 197 passed | `cd backend && .venv/bin/pytest -q -n 4` |
-| Frontend unit | 25 passed | `cd frontend && npm test` |
-| Browser, panels against backend figures, all sizes | 68 of 68 | `node e2e/panels.cjs <url> <password>` |
+| Backend | 203 passed | `cd backend && .venv/bin/pytest -q -n 4` |
+| Frontend unit | 27 passed | `cd frontend && npm test` |
+| Browser, panels against backend figures, all sizes | 65 of 65 (68 with a stub AI and a richer history) | `node e2e/panels.cjs <url> <password>` |
 | Browser, faults | 28 of 28 | `node e2e/faults.cjs <url> <password> <viewer password>` |
-| Browser, trading commands and backend restart | 21 of 21 | `node e2e/commands.cjs <url> <password> <pid or 0> <simulator url>` |
+| Browser, trading commands and backend restart | 22 of 22 (last run without the restart) | `node e2e/commands.cjs <url> <password> <pid or 0> <simulator url>` |
 
 25 backend tests run the real engine and API against a V5 simulator over real HTTP and WebSocket: full trade lifecycle,
 AI rejection and failure, all controls, restart with open position, exchange and stream outages, database failure,

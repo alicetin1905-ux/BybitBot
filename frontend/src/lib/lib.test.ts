@@ -1,3 +1,4 @@
+import { assign, plate } from '../three/atlas'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { blocked, ACTIONS } from '../components/Controls'
 import { COLORS, brightness, hasGroups, nodeColor, positions, R, radius } from '../three/layout'
@@ -115,5 +116,20 @@ describe('events', () => {
     useStore.setState({ events: [] })
     apply({ type: 'event', event: ev('x', 1) }); apply({ type: 'event', event: ev('x', 1) })
     expect(useStore.getState().events).toHaveLength(1)
+  })
+})
+
+describe('logo atlas', () => {
+  it('keeps the place of a market and reuses places only when it is full', () => {
+    const t = new Map<string, number>()
+    expect(assign(t, ['A', 'B', 'C'], 3)).toEqual(['A', 'B', 'C'])
+    expect(assign(t, ['C', 'A'], 3)).toEqual([])
+    expect(assign(t, ['C', 'D'], 3)).toEqual(['D'])
+    expect(t.get('C')).toBe(2); expect(t.get('D')).toBe(0)
+    expect(new Set(t.values()).size).toBe(t.size)
+  })
+  it('puts light behind dark logos only', () => {
+    const px = (v: number, a = 255) => new Uint8ClampedArray([v, v, v, a, 0, 0, 0, 0])
+    expect(plate(px(10))).toBe('#e8eaee'); expect(plate(px(200))).toBe('#1c1e24'); expect(plate(px(10, 0))).toBe('#1c1e24')
   })
 })
