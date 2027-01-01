@@ -34,3 +34,4 @@
 | 10 Tests | done, `docs/TEST_REPORT.md` |
 | 11 Validation | done on the simulator. **Open: real Bybit Demo, a real AI model, a real graphics card** |
 | 12 Follow-up | done: AI report (`app/shadow.py`), phone messages (`app/notify.py`), reuse of AI answers after a restart, check of the liquidation map, Dutch interface (`src/lib/nl.ts`), logos in lists. **Open: message on a real iPhone** |
+| 13 Scan at 00:00 UTC | fixed on 1 Jan: the scan ran before the closed daily candle was fetched, so that hour was lost every day. `Engine.complete_bars`, `test_scan_at_midnight_waits_for_the_daily_candle` |

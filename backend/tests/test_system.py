@@ -25,6 +25,7 @@ from app.db import (
     TradeReview,
 )
 from app.engine import Engine
+from app.exchange.rest import BybitError, TransportError
 from app.market.candles import TF_MS
 from app.quant.strategies import Signal
 from simulator.server import Market, Sim, create, replay_shift
@@ -359,6 +360,45 @@ async def test_websocket_drop_reconnects_and_backfills(world):
         assert ("BTCUSDT", "1") in e.store.repair
         await e.repair_job()
         assert ("BTCUSDT", "1") not in e.store.repair
+
+
+async def test_scan_at_midnight_waits_for_the_daily_candle(world):
+    """A day is longer than the minutes in memory, so at 00:00 UTC every market lacks its daily candle until it is fetched."""
+    async with world() as w:
+        e = w.e
+        e.tasks["repair"].cancel()  # the slow job must not be what saves the scan
+
+        def midnight():
+            for sym in e.watch():
+                e.store.get(sym, "D").hi -= 1
+                e.store.repair.add((sym, "D"))
+        midnight()
+        assert {e._analyse(x)[1] for x in e.watch()} == {"gap in D candles"}
+        real, calls = e.rest.klines, {}
+
+        async def klines(sym, tf, limit, *a, **k):
+            calls[sym, tf] = calls.get((sym, tf), 0) + 1
+            if sym == "ADAUSDT":
+                raise BybitError(10001, "no candles")
+            rows = await real(sym, tf, limit, *a, **k)
+            day = e.rest.now_ms() // TF_MS["D"] * TF_MS["D"] - TF_MS["D"]
+            return [r for r in rows if int(r[0]) < day] if calls[sym, tf] == 1 else rows  # published a moment later
+        e.rest.klines = klines
+        done = e.progress["finished"]
+        e.bar_event.set()
+        await until(lambda: e.progress["finished"] not in (done, None), 30, "the scan")
+        assert e.progress["rejected"] == 1 and e.analysis["ADAUSDT"]["status"] == "no data"  # one broken market holds up nobody
+        assert calls["ADAUSDT", "D"] == 1 and calls["BTCUSDT", "D"] == 2
+        assert all(e.store.get(x, "D").last_close_time == e.rest.now_ms() // TF_MS["D"] * TF_MS["D"] for x in e.watch() if x != "ADAUSDT")
+        # an exchange that does not answer delays nothing but the repair
+        midnight()
+
+        async def down(*a, **k):
+            raise TransportError("down")
+        e.rest.klines, done = down, e.progress["finished"]
+        e.bar_event.set()
+        await until(lambda: e.progress["finished"] not in (done, None), 30, "the scan without candles")
+        assert e.progress["rejected"] == len(e.watch()) and "scan" not in e.task_errors
 
 
 async def test_database_failure_is_visible_and_blocks_start(world):

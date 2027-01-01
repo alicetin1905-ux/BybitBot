@@ -15,7 +15,7 @@
 ## Automated tests
 | Suite | Result | Command |
 |---|---|---|
-| Backend | 219 passed | `cd backend && .venv/bin/pytest -q -n 4` |
+| Backend | 220 passed | `cd backend && .venv/bin/pytest -q -n 4` |
 | Frontend unit | 34 passed | `cd frontend && npm test` |
 | Browser, panels against backend figures, all sizes | 64 of 64 and 11 of 11 for screen sizes | `node e2e/panels.cjs <url> <password>` |
 | Browser, faults | 28 of 28 | `node e2e/faults.cjs <url> <password> <viewer password>` |

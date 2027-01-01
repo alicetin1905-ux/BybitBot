@@ -482,15 +482,37 @@ class Engine:
                     bad.append((sym, tf))
         t = time.time()
         for sym, tf in [k for k in bad if self.retry.get(k, (0, 0))[1] <= t][:400]:
-            try:
-                await self._load(sym, tf)
-                if tf == self.s.base_tf:
-                    self.bar_event.set()
-                self.retry.pop((sym, tf), None)
-            except (BybitError, ValueError) as e:  # bad data for one market: back off, up to 30 minutes
-                n = self.retry.get((sym, tf), (0, 0))[0] + 1
-                self.retry[(sym, tf)] = (n, t + min(10 * 2 ** n, 1800))
-                log.warning("repair %s %s: %s", sym, tf, e)
+            if await self._refill(sym, tf) and tf == self.s.base_tf:
+                self.bar_event.set()
+
+    async def _refill(self, sym: str, tf: str) -> bool:
+        try:
+            await self._load(sym, tf)
+            self.retry.pop((sym, tf), None)
+            return True
+        except (BybitError, ValueError) as e:  # bad data for one market: back off, up to 30 minutes
+            n = self.retry.get((sym, tf), (0, 0))[0] + 1
+            self.retry[(sym, tf)] = (n, time.time() + min(10 * 2 ** n, 1800))
+            log.warning("repair %s %s: %s", sym, tf, e)
+            return False
+
+    async def complete_bars(self, tries: int = 4, pause_s: float = 2) -> None:
+        """Fetch closed candles that a scan needs and the stream could not build. The daily candle is always one of them:
+        it is longer than the minutes kept in memory. Without this the scan at 00:00 UTC finds no usable data."""
+        sem = asyncio.Semaphore(12)
+
+        async def one(sym: str, tf: str) -> None:
+            async with sem:
+                await self._refill(sym, tf)
+        for n in range(tries):
+            now, t = self.rest.now_ms(), time.time()
+            todo = [(sym, tf) for sym in self.watch() for tf in self.tfs if self.retry.get((sym, tf), (0, 0))[1] <= t
+                    and ((sym, tf) in self.store.repair or self.store.get(sym, tf).last_close_time < now // TF_MS[tf] * TF_MS[tf])]
+            if not todo:
+                return
+            if n:
+                await asyncio.sleep(pause_s)  # the exchange may need a moment to publish it
+            await asyncio.gather(*(one(*k) for k in todo))
 
     async def on_reconnect(self) -> None:
         """Runs after every connect. Gaps are detected per symbol by on_minute and repaired from REST."""
@@ -553,6 +575,10 @@ class Engine:
             await asyncio.sleep(4)  # let the remaining symbols of the same bar arrive
             self.bar_event.clear()
             try:
+                try:
+                    await asyncio.wait_for(self.complete_bars(), 60)
+                except (TransportError, TimeoutError) as e:
+                    log.warning("candles before the scan: %s", str(e) or "too slow")  # the scan rejects what is missing
                 await self.run_scan()
                 self.task_errors.pop("scan", None)
             except asyncio.CancelledError:
